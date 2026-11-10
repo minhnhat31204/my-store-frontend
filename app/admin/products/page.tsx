@@ -816,10 +816,10 @@ export default function AdminProducts() {
 
       {/* Modal Thêm / Sửa Sản Phẩm (Bố cục flexbox chống lỗi cuộn dính header) */}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6 backdrop-blur-md overflow-y-auto">
           <form
             onSubmit={save}
-            className="w-full max-w-3xl flex flex-col rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl text-slate-200 max-h-[92vh] overflow-hidden"
+            className="w-full max-w-3xl flex flex-col rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl text-slate-200 max-h-[92vh] overflow-hidden my-auto"
           >
             {/* Header Modal (Cố định ở đỉnh, không bị trôi, không dính hay chồng lấn khi cuộn) */}
             <div className="flex items-center justify-between px-6 py-4 sm:px-8 sm:py-5 border-b border-slate-800 bg-slate-900 shrink-0">

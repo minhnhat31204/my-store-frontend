@@ -196,8 +196,17 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   }, []);
 
   useEffect(() => {
+    document.documentElement.classList.add('admin-mode');
     document.documentElement.style.backgroundColor = '#020617';
     document.body.style.backgroundColor = '#020617';
+    return () => {
+      document.documentElement.classList.remove('admin-mode');
+      document.documentElement.style.backgroundColor = '';
+      document.body.style.backgroundColor = '';
+    };
+  }, []);
+
+  useEffect(() => {
     async function fetchBadges() {
       try {
         const [ordersRes, productsRes, supportRes, refundsRes] = await Promise.allSettled([
@@ -258,9 +267,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   };
 
   return (
-    <div className="admin-root-viewport h-full w-full overflow-hidden bg-slate-950 text-slate-100 flex flex-col md:flex-row antialiased font-sans">
+    <div className="admin-root-viewport h-screen w-full overflow-hidden bg-slate-950 text-slate-100 flex flex-col md:flex-row antialiased font-sans">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col w-56 h-full bg-slate-950/95 border-r border-slate-800/80 p-3.5 shrink-0 select-none overflow-y-auto z-30">
+      <aside className="hidden md:flex flex-col w-60 h-screen bg-slate-950/95 border-r border-slate-800/80 p-3.5 shrink-0 select-none overflow-y-auto z-30">
         {/* Brand Header */}
         <div className="group flex items-center gap-3 px-3 py-3 mb-4 bg-gradient-to-r from-blue-900/20 via-indigo-900/10 to-transparent rounded-2xl border border-blue-500/20 shadow-sm">
           <img src="/devora-icon.png" alt="DEVORA" className="w-11 h-11 rounded-xl object-cover shadow-lg shadow-blue-500/25 ring-2 ring-blue-400/30 group-hover:scale-105 transition-transform shrink-0" />
@@ -516,15 +525,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
         {/* Page Inner Container */}
         <main id="admin-main-scroll" className="flex-1 overflow-y-auto min-w-0 p-3 sm:p-5 lg:p-6">
-          <motion.div
-            key={pathname}
-            initial={{ opacity: 0, y: 14, filter: 'blur(2px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full h-full"
-          >
+          <div className="w-full min-h-full">
             {children}
-          </motion.div>
+          </div>
         </main>
 
         {/* Admin Dark Footer */}
