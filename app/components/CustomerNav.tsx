@@ -588,15 +588,15 @@ export default function CustomerNav({
               setActiveNav("home");
             }}
             className="brand flex items-center gap-2.5">
-            <img src="/devora-icon.png" alt="DEVORA" className="h-9 w-9 object-cover rounded-xl shadow-md border border-white/20 shrink-0" />
-            <span className="tracking-tight">DEVORA<span>.VN</span></span>
+            <img src="/devora-icon.png" alt="DEVORA" className="h-9 w-9 object-contain rounded-xl shrink-0" />
+            <span className="tracking-tight text-xl font-black text-blue-700">DEVORA<span className="text-blue-500 font-extrabold">.VN</span></span>
           </Link>
 
           <div className="header-search" ref={searchBoxRef}>
             <SearchIcon />
             <input
               aria-label="Tìm sản phẩm"
-              placeholder="Tìm sản phẩm..."
+              placeholder="Tìm theo tên máy, CPU, RAM, thương hiệu..."
               value={onSearchChange ? searchValue : localSearch}
               onChange={handleSearchChange}
               onKeyDown={handleSearchKeyDown}

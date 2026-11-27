@@ -306,24 +306,24 @@ export default function SupportWidget() {
     <div className="fixed bottom-[calc(68px+env(safe-area-inset-bottom))] right-3.5 z-40 md:bottom-6 md:right-6 md:z-[60] flex flex-col items-end gap-3">
       {/* Floating Teaser Speech Bubble (Xuất hiện sinh động chào mời khách) */}
       {!chatOpen && !menuOpen && showTeaser && (
-        <div className="support-teaser-bubble relative flex items-center gap-2 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white px-3.5 py-2 rounded-2xl shadow-xl border border-blue-500/40 text-xs font-semibold backdrop-blur-md max-w-[280px]">
+        <div className="support-teaser-bubble relative flex items-center gap-2.5 bg-white text-slate-800 px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-200 text-xs font-semibold max-w-[280px]">
           <span className="text-base animate-bounce">🤖</span>
           <button
             onClick={() => void openChat(true)}
-            className="flex-1 text-left cursor-pointer hover:text-blue-300 transition"
+            className="flex-1 text-left cursor-pointer hover:text-blue-700 transition"
           >
-            <p className="font-bold text-white text-[12px] leading-tight">Tư vấn Laptop & Báo giá AI</p>
-            <p className="text-[10px] text-blue-200">Nhấn để chat ngay 24/7</p>
+            <p className="font-bold text-slate-900 text-[12px] leading-tight">Tư vấn Laptop & Báo giá AI</p>
+            <p className="text-[10.5px] text-slate-500">Nhấn để chat ngay 24/7</p>
           </button>
           <button
             onClick={() => setShowTeaser(false)}
             aria-label="Đóng gợi ý"
-            className="w-5 h-5 rounded-full bg-slate-800/80 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white text-[10px] cursor-pointer"
+            className="w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-700 text-[10px] cursor-pointer"
           >
             ✕
           </button>
           {/* Arrow pointing down */}
-          <div className="absolute -bottom-1.5 right-6 w-3 h-3 bg-slate-900 border-r border-b border-blue-500/40 transform rotate-45" />
+          <div className="absolute -bottom-1.5 right-6 w-3 h-3 bg-white border-r border-b border-slate-200 transform rotate-45" />
         </div>
       )}
 
@@ -331,13 +331,13 @@ export default function SupportWidget() {
       {(chatOpen || isClosing) && (
         <section
           aria-label="Nhắn tin chăm sóc khách hàng"
-          className={`chat-window-pop flex h-[min(580px,70vh)] w-[min(390px,calc(100vw-1.75rem))] flex-col overflow-hidden rounded-3xl border border-blue-500/20 bg-white shadow-2xl origin-bottom-right ${isClosing ? 'chat-window-closing' : ''}`}
+          className={`chat-window-pop flex h-[min(580px,70vh)] w-[min(390px,calc(100vw-1.75rem))] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl origin-bottom-right ${isClosing ? 'chat-window-closing' : ''}`}
         >
-          <header className="flex items-center justify-between bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-600 px-4 py-3.5 text-white shadow-md">
+          <header className="flex items-center justify-between bg-blue-600 px-4 py-3.5 text-white shadow-sm">
             <div className="flex items-center gap-2.5">
-              <div className="relative w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-lg shadow-inner">
+              <div className="relative w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg shadow-inner">
                 {aiMode ? '🤖' : '👨‍💼'}
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-blue-700 animate-pulse" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-blue-600 animate-pulse" />
               </div>
               <div>
                 <h2 className="font-black text-sm md:text-base leading-tight">{aiMode ? 'Trợ lý DEVORA AI' : 'Chăm sóc khách hàng'}</h2>
@@ -557,7 +557,7 @@ export default function SupportWidget() {
           <button
             onClick={() => setMenuOpen((open) => !open)}
             aria-label="Liên hệ và hỗ trợ"
-            className="relative flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500 hover:from-blue-500 hover:to-indigo-500 w-[116px] md:w-[130px] h-[44px] md:h-[48px] text-xs md:text-sm font-black text-white shadow-xl transition-colors duration-200 cursor-pointer ring-2 ring-white/30"
+            className="relative flex items-center justify-center gap-2 rounded-full bg-blue-600 hover:bg-blue-700 w-[116px] md:w-[130px] h-[44px] md:h-[48px] text-xs md:text-sm font-bold text-white shadow-lg shadow-blue-600/30 transition-all duration-200 cursor-pointer"
           >
             {/* Online Green Indicator Dot */}
             <span className="relative flex h-2.5 w-2.5 shrink-0">
@@ -568,7 +568,7 @@ export default function SupportWidget() {
               {menuOpen ? '✕' : '💬'}
             </span>
 
-            <span className="tracking-wide shrink-0">
+            <span className="tracking-wide shrink-0 font-extrabold">
               {menuOpen ? 'Đóng' : 'Hỗ trợ'}
             </span>
           </button>

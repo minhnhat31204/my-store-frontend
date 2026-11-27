@@ -41,7 +41,7 @@ export default function Home() {
   const [bannerLoading, setBannerLoading] = useState(true);
   const [error, setError] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [visibleCount, setVisibleCount] = useState(8);
+  const [visibleCount, setVisibleCount] = useState(10);
 
   const handleSetVisibleCount = (updater: number | ((prev: number) => number)) => {
     setVisibleCount((prev) => {
@@ -74,13 +74,13 @@ export default function Home() {
       if (isBackFromProduct) {
         const saved = sessionStorage.getItem("home_visible_count");
         const savedCount = saved ? parseInt(saved, 10) : 0;
-        if (savedCount >= 8) setVisibleCount(savedCount);
+        if (savedCount >= 10) setVisibleCount(savedCount);
       } else {
         sessionStorage.removeItem("home_visible_count");
-        setVisibleCount(8);
+        setVisibleCount(10);
       }
     } catch {
-      setVisibleCount(8);
+      setVisibleCount(10);
     }
 
     const cachedProducts = getCachedProductsSync() || [];
@@ -357,10 +357,10 @@ export default function Home() {
             </div>
           ) : (
             <div className="banner-fallback">
-              <p>SẮM LAPTOP GAMING</p>
-              <h1>NHẬN NGAY ƯU ĐÃI</h1>
-              <strong>500.000 VNĐ</strong>
-              <span>BACK TO SCHOOL • ƯU ĐÃI CỰC HOT</span>
+              <p>DEVORA OFFICIAL STORE</p>
+              <h1>SẮM LAPTOP CHÍNH HÃNG</h1>
+              <strong>ƯU ĐÃI LÊN ĐẾN 2.000.000 ₫</strong>
+              <span>BẢO HÀNH 1 ĐỔI 1 • TRẢ GÓP 0% • GIAO SIÊU TỐC 2H TOÀN QUỐC</span>
             </div>
           )}
 
@@ -440,23 +440,23 @@ export default function Home() {
                 <button
                   type="button"
                   className="load-more-button"
-                  onClick={() => handleSetVisibleCount((count) => count + 8)}
+                  onClick={() => handleSetVisibleCount((count) => count + 10)}
                 >
                   Xem tiếp {remainingCount} sản phẩm
                 </button>
-              ) : visibleCount > 8 ? (
+              ) : visibleCount > 10 ? (
                 <div className="text-center mt-8 flex flex-col items-center gap-2">
                   <p className="text-xs text-slate-500 font-medium">Đã hiển thị toàn bộ {filteredProducts.length} sản phẩm</p>
                   <button
                     type="button"
                     onClick={() => {
-                      handleSetVisibleCount(8);
+                      handleSetVisibleCount(10);
                       const el = document.getElementById("featured-products");
                       if (el) el.scrollIntoView({ behavior: "smooth" });
                     }}
                     className="px-5 py-2 rounded-full border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-blue-600 shadow-xs transition active:scale-95 cursor-pointer"
                   >
-                    Thu gọn về 8 sản phẩm
+                    Thu gọn về 10 sản phẩm
                   </button>
                 </div>
               ) : null}
@@ -478,6 +478,7 @@ function ProductCard({ product, onAdd }: { product: Product; onAdd: (e: React.Mo
 
   // Xử lý tách lấy ảnh đầu tiên và kiểm tra xem có phải là đường dẫn URL hợp lệ hay không
   const displayImage = getPrimaryProductImage(product.ImageUrl) || "/placeholder.png";
+  const isOutOfStock = Number(product.StockQuantity ?? 0) <= 0;
 
   const handleCardClick = (e: React.MouseEvent) => {
     // Nếu bấm vào nút thêm giỏ hàng hoặc nút yêu thích thì không kích hoạt chuyển trang
@@ -495,7 +496,7 @@ function ProductCard({ product, onAdd }: { product: Product; onAdd: (e: React.Mo
   return (
     <article
       onClick={handleCardClick}
-      className="product-card flex flex-col h-full cursor-pointer transition"
+      className="product-card flex flex-col h-full cursor-pointer transition group"
     >
       <div className="product-image">
         <Link
@@ -515,7 +516,11 @@ function ProductCard({ product, onAdd }: { product: Product; onAdd: (e: React.Mo
         <FavoriteButton product={product} />
       </div>
       <div className="product-info flex flex-col flex-grow">
-        {discountPercent > 0 && <div className="discount-tag">TIẾT KIỆM {discountPercent}%</div>}
+        {discountPercent > 0 && (
+          <div className="discount-tag">
+            <span>⚡ TIẾT KIỆM {discountPercent}%</span>
+          </div>
+        )}
         <h3>
           <Link
             href={`/customer/products/${product.ProductID}`}
@@ -527,20 +532,41 @@ function ProductCard({ product, onAdd }: { product: Product; onAdd: (e: React.Mo
                 sessionStorage.setItem("active_nav_origin", "home");
               } catch {}
             }}
-            className="hover:text-blue-700"
+            className="hover:text-blue-700 transition-colors"
           >
             {product.ProductName}
           </Link>
         </h3>
+
+        {/* Spec Chips (CPU, RAM, Ổ cứng) */}
+        {(product.CPU || product.RAM || product.Storage) && (
+          <div className="flex flex-wrap items-center gap-1.5 my-2">
+            {product.CPU && (
+              <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 max-w-[130px] truncate" title={product.CPU}>
+                {product.CPU.replace(/^(Intel |AMD )/, '')}
+              </span>
+            )}
+            {product.RAM && (
+              <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                RAM {product.RAM.includes('GB') ? product.RAM : `${product.RAM}GB`}
+              </span>
+            )}
+            {product.Storage && (
+              <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                SSD {product.Storage.includes('GB') || product.Storage.includes('TB') ? product.Storage : `${product.Storage}GB`}
+              </span>
+            )}
+          </div>
+        )}
         
-        <div className="mt-auto pt-2">
-          <div className="price-row">
+        <div className="mt-auto pt-1">
+          <div className="price-row flex items-baseline gap-2">
             <strong>{price.toLocaleString("vi-VN")} ₫</strong>
             {oldPrice > price && <del>{oldPrice.toLocaleString("vi-VN")} ₫</del>}
           </div>
-          <div className="flex items-center justify-between gap-1 mb-2 text-xs font-semibold">
-            <span className={Number(product.StockQuantity ?? 0) > 0 ? "text-slate-500" : "text-red-600"}>
-              {Number(product.StockQuantity ?? 0) > 0 ? `Còn ${product.StockQuantity} sản phẩm` : "Tạm hết hàng"}
+          <div className="flex items-center justify-between gap-1 my-2 text-xs font-semibold">
+            <span className={!isOutOfStock ? "text-slate-500 font-medium" : "text-rose-600 font-bold"}>
+              {!isOutOfStock ? `Còn ${product.StockQuantity} máy` : "Tạm hết hàng"}
             </span>
             <span className="shrink-0 text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-full text-[11px]">
               Đã bán {product.SoldCount || 0}
@@ -551,10 +577,10 @@ function ProductCard({ product, onAdd }: { product: Product; onAdd: (e: React.Mo
               e.stopPropagation();
               onAdd(e);
             }}
-            disabled={Number(product.StockQuantity ?? 0) <= 0}
-            className="add-button disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={isOutOfStock}
+            className="add-button"
           >
-            {Number(product.StockQuantity ?? 0) > 0 ? "Thêm vào giỏ hàng" : "Hết hàng"}
+            {!isOutOfStock ? "Thêm vào giỏ hàng" : "Báo khi có hàng"}
           </button>
         </div>
       </div>

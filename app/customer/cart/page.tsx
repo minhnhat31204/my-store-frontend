@@ -251,7 +251,7 @@ export default function CartPage() {
                       {item.ProductName}
                     </h2>
 
-                    <p className="mt-1 font-black text-blue-700">
+                    <p className="mt-1 font-black text-rose-600">
                       {Number(
                         item.Price
                       ).toLocaleString(
@@ -400,7 +400,7 @@ export default function CartPage() {
               <div className="flex justify-between text-sm text-slate-600"><span>Tạm tính</span><span>{total.toLocaleString("vi-VN")} ₫</span></div>
               {discount > 0 && <div className="mt-3 flex justify-between text-sm font-semibold text-emerald-700"><span>Giảm voucher</span><span>−{discount.toLocaleString("vi-VN")} ₫</span></div>}
               <p className="mt-4 border-t pt-4 text-sm font-semibold text-slate-600">Tổng sau giảm</p>
-              <p className="mt-1 text-3xl font-black text-blue-700">
+              <p className="mt-1 text-3xl font-black text-rose-600">
                 {Math.max(0, total - discount).toLocaleString(
                   "vi-VN"
                 )}{" "}

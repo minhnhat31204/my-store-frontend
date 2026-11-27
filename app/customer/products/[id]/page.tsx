@@ -541,9 +541,9 @@ export default function ProductDetailPage() {
                   </div>
 
                   <div className="mt-3.5 flex flex-wrap items-baseline gap-2.5">
-                    <strong className="text-2xl sm:text-3xl font-black text-blue-700">{formatPrice(displayPrice)}</strong>
+                    <strong className="text-2xl sm:text-3xl font-black text-rose-600">{formatPrice(displayPrice)}</strong>
                     {product.DiscountPrice && Number(product.DiscountPrice) < Number(product.Price) && !selectedVariant?.Price && (
-                      <del className="text-xs text-slate-400 font-medium">{formatPrice(product.Price)}</del>
+                      <del className="text-xs sm:text-sm text-slate-500 font-semibold line-through">{formatPrice(product.Price)}</del>
                     )}
                   </div>
 
@@ -694,10 +694,10 @@ export default function ProductDetailPage() {
                   <button 
                     onClick={(e) => handleAddToCart(e)} 
                     disabled={adding || Number(displayStock ?? 0) <= 0} 
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-xs sm:text-sm font-black text-white shadow-md transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-xs sm:text-sm font-black text-white shadow-md transition hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed disabled:shadow-none"
                   >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-                    <span>{adding ? "Đang thêm vào giỏ..." : Number(displayStock ?? 0) <= 0 ? "Hết hàng" : "Thêm vào giỏ hàng"}</span>
+                    <span>{adding ? "Đang thêm vào giỏ..." : Number(displayStock ?? 0) <= 0 ? "Báo khi có hàng" : "Thêm vào giỏ hàng"}</span>
                   </button>
                 </div>
               </div>
@@ -967,7 +967,7 @@ export default function ProductDetailPage() {
                           />
                         </div>
                         <h3 className="mt-3 font-bold text-slate-900 text-xs sm:text-sm">{item.ProductName}</h3>
-                        <p className="mt-2 font-black text-blue-700 text-sm sm:text-base">
+                        <p className="mt-2 font-black text-rose-600 text-sm sm:text-base">
                           {formatPrice(item.DiscountPrice || item.Price)}
                         </p>
                       </Link>

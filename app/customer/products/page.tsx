@@ -235,6 +235,8 @@ export default function ProductsPage() {
               const discountPercent =
                 oldPrice > price ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
 
+              const isOutOfStock = Number(product.StockQuantity ?? 0) <= 0;
+
               return (
                 <ScrollReveal key={product.ProductID} index={idx}>
                   <article
@@ -248,7 +250,7 @@ export default function ProductsPage() {
                       } catch {}
                       router.push(`/customer/products/${product.ProductID}`);
                     }}
-                    className="product-card flex flex-col h-full cursor-pointer transition"
+                    className="product-card flex flex-col h-full cursor-pointer transition group"
                   >
                     <div className="product-image">
                       <Link
@@ -271,7 +273,11 @@ export default function ProductsPage() {
                       <FavoriteButton product={product} />
                     </div>
                     <div className="product-info flex flex-col flex-grow">
-                      {discountPercent > 0 && <div className="discount-tag">TIẾT KIỆM {discountPercent}%</div>}
+                      {discountPercent > 0 && (
+                        <div className="discount-tag">
+                          <span>⚡ TIẾT KIỆM {discountPercent}%</span>
+                        </div>
+                      )}
                       <h3>
                         <Link
                           href={`/customer/products/${product.ProductID}`}
@@ -283,25 +289,44 @@ export default function ProductsPage() {
                               sessionStorage.setItem("active_nav_origin", "products");
                             } catch {}
                           }}
-                          className="hover:text-blue-700"
+                          className="hover:text-blue-700 transition-colors"
                         >
                           {product.ProductName}
                         </Link>
                       </h3>
 
-                      <div className="mt-auto pt-2">
-                        <div className="price-row">
+                      {/* Spec Chips (CPU, RAM, Ổ cứng) */}
+                      {(product.CPU || product.RAM || product.Storage) && (
+                        <div className="flex flex-wrap items-center gap-1.5 my-2">
+                          {product.CPU && (
+                            <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 max-w-[130px] truncate" title={product.CPU}>
+                              {product.CPU.replace(/^(Intel |AMD )/, '')}
+                            </span>
+                          )}
+                          {product.RAM && (
+                            <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              RAM {product.RAM.includes('GB') ? product.RAM : `${product.RAM}GB`}
+                            </span>
+                          )}
+                          {product.Storage && (
+                            <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              SSD {product.Storage.includes('GB') || product.Storage.includes('TB') ? product.Storage : `${product.Storage}GB`}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="mt-auto pt-1">
+                        <div className="price-row flex items-baseline gap-2">
                           <strong>{price.toLocaleString("vi-VN")} ₫</strong>
                           {oldPrice > price && <del>{oldPrice.toLocaleString("vi-VN")} ₫</del>}
                         </div>
-                        <div className="flex items-center justify-between gap-1 mb-2 text-xs font-semibold">
+                        <div className="flex items-center justify-between gap-1 my-2 text-xs font-semibold">
                           <span
-                            className={
-                              Number(product.StockQuantity ?? 0) > 0 ? "text-slate-500" : "text-red-600"
-                            }
+                            className={!isOutOfStock ? "text-slate-500 font-medium" : "text-rose-600 font-bold"}
                           >
-                            {Number(product.StockQuantity ?? 0) > 0
-                              ? `Còn ${product.StockQuantity} sản phẩm`
+                            {!isOutOfStock
+                              ? `Còn ${product.StockQuantity} máy`
                               : "Tạm hết hàng"}
                           </span>
                           <span className="shrink-0 text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-full text-[11px]">
@@ -313,13 +338,13 @@ export default function ProductsPage() {
                             e.stopPropagation();
                             add(product, e);
                           }}
-                          disabled={addingId === product.ProductID || Number(product.StockQuantity ?? 0) <= 0}
-                          className="add-button disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={addingId === product.ProductID || isOutOfStock}
+                          className="add-button"
                         >
                           {addingId === product.ProductID
                             ? "Đang thêm..."
-                            : Number(product.StockQuantity ?? 0) <= 0
-                            ? "Hết hàng"
+                            : isOutOfStock
+                            ? "Báo khi có hàng"
                             : "Thêm vào giỏ hàng"}
                         </button>
                       </div>
