@@ -812,12 +812,12 @@ button.search-submit-btn:not(:disabled):active {
 }
 .product-image {
   position: relative;
-  height: 195px;
+  min-height: 195px;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  justify-content: space-between;
   overflow: hidden;
-  padding: 14px;
+  padding: 12px 12px 8px;
   border-bottom: 1px solid #f1f5f9;
   background: #f8fafc;
 }

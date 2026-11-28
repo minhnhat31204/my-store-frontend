@@ -16,6 +16,7 @@ import { addToCart } from "@/lib/cart";
 import { animateFlyToCart } from "@/lib/cart-animation";
 import FavoriteButton from "@/app/components/FavoriteButton";
 import ScrollReveal from "@/app/components/ScrollReveal";
+import ProductCard from "@/app/components/ProductCard";
 
 const FALLBACK_BANNER = "/banner-placeholder.jpg";
 
@@ -431,7 +432,12 @@ export default function Home() {
               <div className="product-grid">
                 {visibleProducts.map((product, idx) => (
                   <ScrollReveal key={product.ProductID} index={idx}>
-                    <ProductCard product={product} onAdd={(e) => handleAdd(product, e)} />
+                    <ProductCard
+                      product={product}
+                      origin="home"
+                      returnUrl="/"
+                      onAdd={(p, e) => handleAdd(p, e)}
+                    />
                   </ScrollReveal>
                 ))}
               </div>
@@ -465,125 +471,5 @@ export default function Home() {
         </section>
       </div>
     </main>
-  );
-}
-
-function ProductCard({ product, onAdd }: { product: Product; onAdd: (e: React.MouseEvent) => void }) {
-  const router = useRouter();
-  const price = Number(product.DiscountPrice || product.Price);
-  const oldPrice = Number(product.Price);
-  const discountPercent = oldPrice > price
-    ? Math.round(((oldPrice - price) / oldPrice) * 100)
-    : 0;
-
-  // Xử lý tách lấy ảnh đầu tiên và kiểm tra xem có phải là đường dẫn URL hợp lệ hay không
-  const displayImage = getPrimaryProductImage(product.ImageUrl) || "/placeholder.png";
-  const isOutOfStock = Number(product.StockQuantity ?? 0) <= 0;
-
-  const handleCardClick = (e: React.MouseEvent) => {
-    // Nếu bấm vào nút thêm giỏ hàng hoặc nút yêu thích thì không kích hoạt chuyển trang
-    const target = (e.target as HTMLElement)?.closest("button, .favorite-btn, .add-button");
-    if (target) return;
-
-    try {
-      sessionStorage.setItem(`product_origin_${product.ProductID}`, "home");
-      sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/");
-      sessionStorage.setItem("active_nav_origin", "home");
-    } catch {}
-    router.push(`/customer/products/${product.ProductID}`);
-  };
-
-  return (
-    <article
-      onClick={handleCardClick}
-      className="product-card flex flex-col h-full cursor-pointer transition group"
-    >
-      <div className="product-image">
-        <Link
-          href={`/customer/products/${product.ProductID}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            try {
-              sessionStorage.setItem(`product_origin_${product.ProductID}`, "home");
-              sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/");
-              sessionStorage.setItem("active_nav_origin", "home");
-            } catch {}
-          }}
-          aria-label={`Xem chi tiết ${product.ProductName}`}
-        >
-          <img src={displayImage} alt={product.ProductName} />
-        </Link>
-        <FavoriteButton product={product} />
-      </div>
-      <div className="product-info flex flex-col flex-grow">
-        {discountPercent > 0 && (
-          <div className="discount-tag">
-            <span>⚡ TIẾT KIỆM {discountPercent}%</span>
-          </div>
-        )}
-        <h3>
-          <Link
-            href={`/customer/products/${product.ProductID}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              try {
-                sessionStorage.setItem(`product_origin_${product.ProductID}`, "home");
-                sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/");
-                sessionStorage.setItem("active_nav_origin", "home");
-              } catch {}
-            }}
-            className="hover:text-blue-700 transition-colors"
-          >
-            {product.ProductName}
-          </Link>
-        </h3>
-
-        {/* Spec Chips (CPU, RAM, Ổ cứng) */}
-        {(product.CPU || product.RAM || product.Storage) && (
-          <div className="flex flex-wrap items-center gap-1.5 my-2">
-            {product.CPU && (
-              <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 max-w-[130px] truncate" title={product.CPU}>
-                {product.CPU.replace(/^(Intel |AMD )/, '')}
-              </span>
-            )}
-            {product.RAM && (
-              <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                RAM {product.RAM.includes('GB') ? product.RAM : `${product.RAM}GB`}
-              </span>
-            )}
-            {product.Storage && (
-              <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                SSD {product.Storage.includes('GB') || product.Storage.includes('TB') ? product.Storage : `${product.Storage}GB`}
-              </span>
-            )}
-          </div>
-        )}
-        
-        <div className="mt-auto pt-1">
-          <div className="price-row flex items-baseline gap-2">
-            <strong>{price.toLocaleString("vi-VN")} ₫</strong>
-            {oldPrice > price && <del>{oldPrice.toLocaleString("vi-VN")} ₫</del>}
-          </div>
-          <div className="flex items-center justify-between gap-1 my-2 text-xs font-semibold">
-            <span className={!isOutOfStock ? "text-slate-500 font-medium" : "text-rose-600 font-bold"}>
-              {!isOutOfStock ? `Còn ${product.StockQuantity} máy` : "Tạm hết hàng"}
-            </span>
-            <span className="shrink-0 text-slate-500 font-medium bg-slate-100 px-2 py-0.5 rounded-full text-[11px]">
-              Đã bán {product.SoldCount || 0}
-            </span>
-          </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onAdd(e);
-            }}
-            disabled={isOutOfStock}
-            className="add-button"
-          >
-            {!isOutOfStock ? "Thêm vào giỏ hàng" : "Báo khi có hàng"}
-          </button>
-        </div>
-      </div>
-    </article>
   );
 }

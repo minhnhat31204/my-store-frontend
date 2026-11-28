@@ -18,6 +18,7 @@ import {
 } from "@/lib/api";
 import FavoriteButton from "@/app/components/FavoriteButton";
 import ScrollReveal from "@/app/components/ScrollReveal";
+import ProductCard from "@/app/components/ProductCard";
 
 const formatPrice = (value: number | string) =>
   `${Number(value).toLocaleString("vi-VN")} ₫`;
@@ -948,29 +949,26 @@ export default function ProductDetailPage() {
                 <div className="product-grid">
                   {relatedProducts.map((item, idx) => (
                     <ScrollReveal key={item.ProductID} index={idx}>
-                      <Link
-                        href={`/customer/products/${item.ProductID}`}
-                        onClick={() => {
-                          try {
-                            const origin = sessionStorage.getItem(`product_origin_${productId}`) || "home";
-                            sessionStorage.setItem(`product_origin_${item.ProductID}`, origin);
-                            sessionStorage.setItem(`product_return_url_${item.ProductID}`, `/customer/products/${productId}`);
-                            sessionStorage.setItem("active_nav_origin", origin);
-                          } catch {}
+                      <ProductCard
+                        product={item}
+                        origin={sessionStorage.getItem(`product_origin_${productId}`) || "home"}
+                        returnUrl={`/customer/products/${productId}`}
+                        onAdd={(p, e) => {
+                          const user = getStoredUser();
+                          if (!user) {
+                            router.push("/login");
+                            return;
+                          }
+                          animateFlyToCart(e, getPrimaryProductImage(p.ImageUrl));
+                          addToCart({
+                            ProductID: p.ProductID,
+                            ProductName: p.ProductName,
+                            Price: Number(p.DiscountPrice || p.Price),
+                            ImageUrl: getPrimaryProductImage(p.ImageUrl),
+                            StockQuantity: Number(p.StockQuantity ?? 0),
+                          });
                         }}
-                        className="product-card block p-4 transition hover:-translate-y-1 hover:shadow-md h-full"
-                      >
-                        <div className="product-image">
-                          <img
-                            src={getPrimaryProductImage(item.ImageUrl) || "/placeholder.png"}
-                            alt={item.ProductName}
-                          />
-                        </div>
-                        <h3 className="mt-3 font-bold text-slate-900 text-xs sm:text-sm">{item.ProductName}</h3>
-                        <p className="mt-2 font-black text-rose-600 text-sm sm:text-base">
-                          {formatPrice(item.DiscountPrice || item.Price)}
-                        </p>
-                      </Link>
+                      />
                     </ScrollReveal>
                   ))}
                 </div>
