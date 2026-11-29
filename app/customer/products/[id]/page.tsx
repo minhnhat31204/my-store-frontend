@@ -802,7 +802,7 @@ export default function ProductDetailPage() {
                   {reviews.length > 0 && <p className="text-xs font-bold text-amber-600">★ {averageRating.toFixed(1)} / 5 ({reviews.length} lượt đánh giá)</p>}
                   {reviewEligibility && reviewEligibility.purchasedQuantity > 0 && (
                     <span className="text-xs font-semibold text-slate-500">
-                      Còn {reviewEligibility.remainingQuantity}/{reviewEligibility.purchasedQuantity} lượt
+                      {reviewEligibility.canReview ? "Chưa đánh giá (còn 1 lượt)" : "Đã đánh giá sản phẩm"}
                     </span>
                   )}
                 </div>
@@ -810,7 +810,7 @@ export default function ProductDetailPage() {
               {reviewEligibility?.canReview && (
                 <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50/70 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm text-slate-700">Bạn có thể đánh giá sản phẩm này theo số lượng đã nhận thành công.</p>
+                    <p className="text-sm text-slate-700">Bạn đã mua sản phẩm này và có thể gửi 1 đánh giá trải nghiệm.</p>
                     {!reviewFormOpen && <button type="button" onClick={openReviewForm} className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white hover:bg-amber-600">★ Viết đánh giá</button>}
                   </div>
                   {reviewFormOpen && (
