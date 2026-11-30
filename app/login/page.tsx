@@ -246,8 +246,21 @@ export default function LoginPage() {
 
           {step === 'login' && <form onSubmit={handleLogin} className="space-y-4" autoComplete="off">
             <div>
-              <label htmlFor="login-phone" className="mb-1 block text-sm font-semibold">Số điện thoại</label>
-              <input id="login-phone" type="tel" inputMode="tel" autoComplete="off" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0901234567" className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500" />
+              <label htmlFor="login-phone" className="mb-1 block text-sm font-semibold">Số điện thoại hoặc ID người dùng</label>
+              <input
+                id="login-phone"
+                type="text"
+                inputMode="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="username"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="0901234567 hoặc @id"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500"
+              />
             </div>
             <div>
               <div className="mb-1 flex items-center justify-between">
@@ -318,7 +331,7 @@ export default function LoginPage() {
             </fieldset>
             <div>
               <label htmlFor="reset-contact" className="mb-1 block text-sm font-semibold">{channel === 'phone' ? 'Số điện thoại tài khoản' : 'Email khôi phục'}</label>
-              <input id="reset-contact" type={channel === 'phone' ? 'tel' : 'email'} inputMode={channel === 'phone' ? 'tel' : 'email'} required value={contact} onChange={(e) => setContact(e.target.value)} placeholder={channel === 'phone' ? '0901234567' : 'email@example.com'} className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500" />
+              <input id="reset-contact" type={channel === 'phone' ? 'tel' : 'email'} inputMode={channel === 'phone' ? 'tel' : 'email'} required value={contact} onChange={(e) => setContact(e.target.value)} placeholder={channel === 'phone' ? '0901234567' : 'tentaikhoan@gmail.com'} className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-blue-500" />
             </div>
             <button type="submit" disabled={loading || !contact.trim()} className="w-full rounded-xl bg-blue-600 py-3 font-bold text-white hover:bg-blue-700 disabled:opacity-50">{loading ? 'Đang gửi…' : 'Gửi mã xác thực'}</button>
             <button

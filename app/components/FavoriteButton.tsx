@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import type { Product } from "@/lib/api";
+import { type Product } from "@/lib/api";
 import { useFavorites } from "./FavoritesProvider";
 
 export default function FavoriteButton({ product, className = "" }: { product: Product; className?: string }) {
@@ -12,6 +12,7 @@ export default function FavoriteButton({ product, className = "" }: { product: P
   async function handleClick(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
     event.stopPropagation();
+
     if (saving) return;
     setSaving(true);
     try {
@@ -30,7 +31,8 @@ export default function FavoriteButton({ product, className = "" }: { product: P
       disabled={saving}
       aria-label={active ? "Bỏ khỏi danh sách yêu thích" : "Thêm vào danh sách yêu thích"}
       aria-pressed={active}
-      className={`favorite-button ${active ? "is-favorite" : ""} ${className}`}
+      className={`favorite-button ${active ? "is-favorite text-red-600" : ""} ${className}`}
+      style={active ? { color: "#e11d48" } : undefined}
     >
       {active ? "♥" : "♡"}
     </button>

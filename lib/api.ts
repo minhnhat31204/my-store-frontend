@@ -1,4 +1,4 @@
-﻿const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
 const isInvalidProductionApiUrl = Boolean(
   configuredApiUrl && (
     /^http:\/\//i.test(configuredApiUrl) ||
@@ -18,6 +18,7 @@ export type Product = {
   Price: number | string;
   DiscountPrice?: number | string | null;
   StockQuantity?: number;
+  SoldCount?: number;
   ImageUrl?: string | null;
   CategoryID?: number | null;
   CPU?: string | null;
@@ -95,6 +96,8 @@ export type User = {
   Birthday?: string | null;
   Role?: string;
   Avatar?: string | null;
+  CreatedAt?: string | null;
+  UpdatedAt?: string | null;
 };
 
 export type Promotion = {
@@ -124,6 +127,9 @@ export type Voucher = {
   ImageUrl?: string | null;
   DiscountPercentage?: number | string | null;
   MaxDiscountAmount?: number | string | null;
+  Quantity?: number | null;
+  Condition?: string | null;
+  MinOrderAmount?: number | string | null;
   ExpiryDate?: string | null;
   IsActive?: boolean;
 };
@@ -251,6 +257,113 @@ export type StoreOrder = {
   }>;
 };
 
+export interface CanonicalOrderStatus {
+  key: 'Payment' | 'Pending' | 'Confirmed' | 'Shipping' | 'Delivered' | 'Cancelled' | 'RefundPending' | 'Returned';
+  label: string;
+  badgeStyle: string;
+}
+
+export function getCanonicalOrderStatus(order?: Partial<StoreOrder> | null): CanonicalOrderStatus {
+  if (!order) {
+    return {
+      key: 'Pending',
+      label: 'Chờ xác nhận',
+      badgeStyle: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
+    };
+  }
+
+  const rawStatus = String(order.Status || 'Pending').trim().toLowerCase();
+  const paymentMethod = String(order.PaymentMethod || '').trim().toUpperCase();
+  const latestPaymentStatus = String(order.Payments?.[0]?.Status || '').toUpperCase();
+
+  // 1. Đã hủy
+  if (['cancelled', 'canceled', 'đã hủy'].includes(rawStatus)) {
+    return {
+      key: 'Cancelled',
+      label: 'Đã hủy',
+      badgeStyle: 'bg-rose-500/10 text-rose-500 border-rose-500/20',
+    };
+  }
+
+  // PayOS payment cancelled / expired without being completed -> Đã hủy
+  if (
+    paymentMethod === 'PAYOS' &&
+    ['CANCELLED', 'EXPIRED'].includes(latestPaymentStatus) &&
+    !['confirmed', 'shipping', 'shipped', 'delivered', 'completed'].includes(rawStatus)
+  ) {
+    return {
+      key: 'Cancelled',
+      label: 'Đã hủy',
+      badgeStyle: 'bg-rose-500/10 text-rose-500 border-rose-500/20',
+    };
+  }
+
+  // 2. Yêu cầu hoàn tiền / Đã trả hàng
+  if (
+    ['refundpending', 'pending refund', 'cho hoan tien'].includes(rawStatus) ||
+    order.RefundStatus === 'pending'
+  ) {
+    return {
+      key: 'RefundPending',
+      label: 'Yêu cầu hoàn tiền',
+      badgeStyle: 'bg-pink-500/10 text-pink-400 border-pink-500/20',
+    };
+  }
+  if (['returned', 'da tra hang', 'tra hang'].includes(rawStatus)) {
+    return {
+      key: 'Returned',
+      label: 'Đã trả hàng',
+      badgeStyle: 'bg-teal-500/10 text-teal-300 border-teal-500/20',
+    };
+  }
+
+  // 3. Giao thành công
+  if (['delivered', 'completed', 'complete', 'giao thành công', 'đã giao', 'đã giao thành công'].includes(rawStatus)) {
+    return {
+      key: 'Delivered',
+      label: 'Giao thành công',
+      badgeStyle: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
+    };
+  }
+
+  // 4. Đang giao hàng
+  if (['shipping', 'shipped', 'delivering', 'on delivery', 'đang giao', 'đang giao hàng'].includes(rawStatus)) {
+    return {
+      key: 'Shipping',
+      label: 'Đang giao hàng',
+      badgeStyle: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+    };
+  }
+
+  // 5. Đã xác nhận (bao gồm cả Confirmed, Processing, Preparing, Ready)
+  if (['confirmed', 'processing', 'preparing', 'ready', 'đã xác nhận', 'đang chuẩn bị', 'đang xử lý'].includes(rawStatus)) {
+    return {
+      key: 'Confirmed',
+      label: 'Đã xác nhận',
+      badgeStyle: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+    };
+  }
+
+  // 6. Chờ thanh toán
+  if (
+    ['awaitingpayment', 'payment', 'paymentpending'].includes(rawStatus) ||
+    (paymentMethod === 'PAYOS' && latestPaymentStatus !== 'PAID')
+  ) {
+    return {
+      key: 'Payment',
+      label: 'Chờ thanh toán',
+      badgeStyle: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
+    };
+  }
+
+  // 7. Chờ xác nhận (Mặc định: đơn COD hoặc đơn PayOS đã thanh toán xong đang chờ shop duyệt)
+  return {
+    key: 'Pending',
+    label: 'Chờ xác nhận',
+    badgeStyle: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
+  };
+}
+
 export type OrderNotification = {
   NotificationID: number;
   UserID: number;
@@ -288,18 +401,18 @@ export type SupportMessage = {
   CreatedAt: string;
 };
 
-const AUTH_TOKEN_KEY = "auth_token";
+export const AUTH_TOKEN_KEY = "auth_token";
 
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
     return (
-      localStorage.getItem(AUTH_TOKEN_KEY) ||
       sessionStorage.getItem(AUTH_TOKEN_KEY) ||
-      localStorage.getItem("token") ||
       sessionStorage.getItem("token") ||
-      localStorage.getItem("sessionToken") ||
       sessionStorage.getItem("sessionToken") ||
+      localStorage.getItem(AUTH_TOKEN_KEY) ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("sessionToken") ||
       null
     );
   } catch {
@@ -481,6 +594,9 @@ export const api = {
     ImageUrl?: string | null;
     DiscountPercentage: number | string;
     MaxDiscountAmount?: number | string | null;
+    Quantity?: number | null;
+    Condition?: string | null;
+    MinOrderAmount?: number | string | null;
     ExpiryDate?: string | null;
     IsActive?: boolean;
   }) =>
@@ -497,6 +613,9 @@ export const api = {
       ImageUrl?: string | null;
       DiscountPercentage: number | string;
       MaxDiscountAmount?: number | string | null;
+      Quantity?: number | null;
+      Condition?: string | null;
+      MinOrderAmount?: number | string | null;
       ExpiryDate?: string | null;
       IsActive?: boolean;
     }>
@@ -636,7 +755,13 @@ export const api = {
       body: JSON.stringify({ phone, otp }),
     }),
 
-  register: (payload: { phone: string; otp: string; password: string }) =>
+  checkPhone: (phone: string) =>
+    request<{ available: boolean; isDuplicate?: boolean; message: string; error?: string }>(`/auth/check-phone/${encodeURIComponent(phone)}`),
+
+  checkUsername: (username: string) =>
+    request<{ available: boolean; message: string; error?: string }>(`/auth/check-username/${encodeURIComponent(username)}`),
+
+  register: (payload: { phone: string; otp: string; password: string; username: string; fullName?: string }) =>
     request<{
       message: string;
       token?: string;
@@ -677,8 +802,20 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  sendEmailVerificationOtp: (userId: number, email: string, currentPassword: string) =>
-    request<{ message: string }>("/auth/email/send-otp", {
+  sendChangeEmailPhoneOtp: (userId: number) =>
+    request<{ message: string; otp?: string; phone?: string }>("/auth/email/change/send-phone-otp", {
+      method: "POST",
+      body: JSON.stringify({ userId }),
+    }),
+
+  verifyChangeEmailPhoneOtp: (userId: number, otp: string) =>
+    request<{ message: string; verified: boolean }>("/auth/email/change/verify-phone-otp", {
+      method: "POST",
+      body: JSON.stringify({ userId, otp }),
+    }),
+
+  sendEmailVerificationOtp: (userId: number, email: string, currentPassword?: string) =>
+    request<{ message: string; otp?: string }>("/auth/email/send-otp", {
       method: "POST",
       body: JSON.stringify({ userId, email, currentPassword }),
     }),
@@ -972,7 +1109,6 @@ export function getStoredUser(): User | null {
   const token = getStoredToken();
   if (!token) {
     try {
-      localStorage.removeItem("user");
       sessionStorage.removeItem("user");
     } catch {}
     return null;
@@ -982,6 +1118,16 @@ export function getStoredUser(): User | null {
     const session = sessionStorage.getItem("user");
     let parsed: User | null = session ? JSON.parse(session) : JSON.parse(localStorage.getItem("user") || "null");
     if (parsed && parsed.UserID) {
+      // If newly opened tab has no sessionStorage yet, isolate its session into sessionStorage immediately
+      if (!session) {
+        try {
+          sessionStorage.setItem("user", JSON.stringify(parsed));
+          const localToken = localStorage.getItem(AUTH_TOKEN_KEY);
+          if (localToken && !sessionStorage.getItem(AUTH_TOKEN_KEY)) {
+            sessionStorage.setItem(AUTH_TOKEN_KEY, localToken);
+          }
+        } catch {}
+      }
       const cached = localStorage.getItem(`devora_avatar_${parsed.UserID}`);
       if (cached) {
         parsed.Avatar = cached;

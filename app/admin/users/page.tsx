@@ -17,14 +17,15 @@ export default function AdminUsers() {
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'customer'>('all');
-  const [dateFilter, setDateFilter] = useState<DateFilterPeriod>('today');
+  const [dateFilter, setDateFilter] = useState<DateFilterPeriod>('all');
   const [customDate, setCustomDate] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const filteredUsers = useMemo(() => {
-    const query = searchTerm.toLowerCase().trim();
+    const rawQuery = searchTerm.toLowerCase().trim();
+    const cleanQuery = rawQuery.replace(/^@/, '');
     return users.filter((u) => {
       const name = (u.FullName || '').toLowerCase();
       const username = (u.Username || '').toLowerCase();
@@ -33,24 +34,25 @@ export default function AdminUsers() {
       const phone = (u.Phone || '').toLowerCase();
       const id = String(u.UserID);
 
-      // Tìm kiếm theo: Tên (họ tên, username), Email (email chính, email liên kết/khôi phục), Số điện thoại, Mã người dùng
+      // Tìm kiếm theo: Tên hiển thị, ID người dùng (@id), Email, Số điện thoại, Mã người dùng (#id)
       const matchSearch =
-        !query ||
-        name.includes(query) ||
-        username.includes(query) ||
-        email.includes(query) ||
-        recoveryEmail.includes(query) ||
-        phone.includes(query) ||
-        id === query ||
-        id.includes(query) ||
-        `#${id}`.includes(query);
+        !rawQuery ||
+        name.includes(rawQuery) ||
+        username.includes(cleanQuery) ||
+        email.includes(rawQuery) ||
+        recoveryEmail.includes(rawQuery) ||
+        phone.includes(rawQuery) ||
+        id === rawQuery ||
+        id.includes(rawQuery) ||
+        `#${id}`.includes(rawQuery);
 
       const userRole = (u.Role || 'customer').toLowerCase();
       const matchRole = roleFilter === 'all' || userRole === roleFilter;
+      const matchDate = matchesDateFilter(u.CreatedAt, dateFilter, customDate);
 
-      return matchSearch && matchRole;
+      return matchSearch && matchRole && matchDate;
     });
-  }, [users, searchTerm, roleFilter]);
+  }, [users, searchTerm, roleFilter, dateFilter, customDate]);
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / 20));
   const currentPage = Math.min(page, totalPages);
@@ -79,6 +81,7 @@ export default function AdminUsers() {
           width: 26 
         },
         { header: 'Số điện thoại', key: 'Phone', width: 16 },
+        { header: 'Ngày tạo tài khoản', transform: (u) => u.CreatedAt ? new Date(u.CreatedAt).toLocaleString('vi-VN') : '', width: 22 },
         { header: 'Vai trò', transform: (u) => (u.Role || 'customer') === 'admin' ? 'Quản trị viên' : 'Khách hàng', width: 16 },
       ],
     });
@@ -135,7 +138,14 @@ export default function AdminUsers() {
             <span>Xuất Excel</span>
           </button>
           <button
-            onClick={() => void reload(true)}
+            onClick={() => {
+              setSearchTerm('');
+              setRoleFilter('all');
+              setDateFilter('all');
+              setCustomDate('');
+              setPage(1);
+              void reload(true);
+            }}
             className="inline-flex items-center gap-2 rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-700/80 px-4 py-2.5 text-xs font-bold text-slate-300 transition active:scale-95 cursor-pointer"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -167,7 +177,7 @@ export default function AdminUsers() {
             </svg>
             <input
               type="text"
-              placeholder="Tìm theo họ tên, email liên hệ, số điện thoại hoặc mã ID (#12)..."
+              placeholder="Tìm theo tên hiển thị, ID người dùng (@id), email, số điện thoại hoặc mã ID (#12)..."
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
               className="w-full pl-10 pr-10 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition"
@@ -234,8 +244,27 @@ export default function AdminUsers() {
           <p>Đang tải danh sách người dùng...</p>
         </div>
       ) : filteredUsers.length === 0 ? (
-        <div className="p-16 text-center border border-dashed border-slate-800 rounded-3xl text-slate-400 bg-slate-900/30">
-          Không tìm thấy tài khoản người dùng phù hợp với từ khóa &ldquo;{searchTerm}&rdquo;.
+        <div className="p-16 text-center border border-dashed border-slate-800 rounded-3xl text-slate-400 bg-slate-900/30 flex flex-col items-center justify-center gap-3">
+          <p>
+            {searchTerm
+              ? `Không tìm thấy tài khoản người dùng phù hợp với từ khóa "${searchTerm}".`
+              : 'Không tìm thấy người dùng nào phù hợp với bộ lọc hiện tại.'}
+          </p>
+          {(searchTerm || roleFilter !== 'all' || dateFilter !== 'all' || customDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setRoleFilter('all');
+                setDateFilter('all');
+                setCustomDate('');
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/30 text-xs font-bold hover:bg-blue-600/30 transition cursor-pointer"
+            >
+              ✕ Xóa bộ lọc & tìm kiếm để hiển thị tất cả người dùng
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-hidden rounded-3xl border border-slate-800/80 bg-slate-900/90 shadow-2xl">
@@ -245,9 +274,10 @@ export default function AdminUsers() {
                 <tr>
                   <th className="px-5 py-4 w-16 text-center">STT</th>
                   <th className="px-5 py-4">Mã tài khoản</th>
-                  <th className="px-5 py-4">Họ và tên</th>
+                  <th className="px-5 py-4">Tên hiển thị / ID người dùng</th>
                   <th className="px-5 py-4">Email liên hệ</th>
                   <th className="px-5 py-4">Số điện thoại</th>
+                  <th className="px-5 py-4">Ngày tạo tài khoản</th>
                   <th className="px-5 py-4">Vai trò / Phân quyền</th>
                   <th className="px-5 py-4 text-right">Thao tác</th>
                 </tr>
@@ -281,8 +311,8 @@ export default function AdminUsers() {
                             <p className="font-bold text-white text-sm">
                               {user.FullName || 'Chưa đặt tên'}
                             </p>
-                            <p className="text-[11px] text-slate-500">
-                              {user.Username ? `@${user.Username}` : 'Tài khoản thành viên'}
+                            <p className="text-[11px] font-semibold text-blue-400">
+                              {user.Username ? `ID: @${user.Username}` : <span className="text-slate-500">Chưa có ID</span>}
                             </p>
                           </div>
                         </div>
@@ -307,6 +337,20 @@ export default function AdminUsers() {
                       </td>
                       <td className="px-5 py-4 text-slate-300 text-xs font-mono">
                         {user.Phone || '—'}
+                      </td>
+                      <td className="px-5 py-4 text-xs whitespace-nowrap">
+                        {user.CreatedAt ? (
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-slate-200">
+                              {new Date(user.CreatedAt).toLocaleDateString('vi-VN')}
+                            </span>
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              {new Date(user.CreatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-500 italic text-[11px]">Chưa xác định</span>
+                        )}
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
                         <select

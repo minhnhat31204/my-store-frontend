@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, clearAllAuthSession, getStoredUser, resolveApiAssetUrl, type User } from '@/lib/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, clearAllAuthSession, getStoredUser, resolveApiAssetUrl, AUTH_TOKEN_KEY, type User } from '@/lib/api';
 
 // --- ICONS ---
 function CameraIcon({ className = "w-5 h-5" }: { className?: string }) {
@@ -371,6 +371,16 @@ export default function AccountPage() {
     setAvatarLoadFailed(false);
   }, [avatarPreview, user?.Avatar]);
   const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [showAvatarViewer, setShowAvatarViewer] = useState(false);
+
+  useEffect(() => {
+    if (!showAvatarViewer) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAvatarViewer(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAvatarViewer]);
   const [rawImageSrc, setRawImageSrc] = useState('');
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
   const previewBlobUrlRef = useRef<string | null>(null);
@@ -389,6 +399,16 @@ export default function AccountPage() {
   const [emailLoading, setEmailLoading] = useState(false);
   const [emailMessage, setEmailMessage] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [emailOtpCountdown, setEmailOtpCountdown] = useState(0);
+
+  // Change Email with Phone OTP States
+  const [isChangingEmail, setIsChangingEmail] = useState(false);
+  const [changeEmailPhoneOtp, setChangeEmailPhoneOtp] = useState('');
+  const [changeEmailPhoneOtpSent, setChangeEmailPhoneOtpSent] = useState(false);
+  const [changeEmailPhoneVerified, setChangeEmailPhoneVerified] = useState(false);
+  const [changeEmailDisplayedPhoneOtp, setChangeEmailDisplayedPhoneOtp] = useState<string | null>(null);
+  const [changeEmailDisplayedEmailOtp, setChangeEmailDisplayedEmailOtp] = useState<string | null>(null);
+  const [changeEmailPhoneCountdown, setChangeEmailPhoneCountdown] = useState(0);
 
   // Password Change States
   const [currentPassword, setCurrentPassword] = useState('');
@@ -405,11 +425,44 @@ export default function AccountPage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Refs to prevent background syncs from wiping user draft edits
   const initialFormLoadedRef = useRef(false);
+  // Countdown timer cho đổi email qua OTP SĐT
+  useEffect(() => {
+    if (changeEmailPhoneCountdown <= 0) return;
+    const timer = window.setTimeout(() => setChangeEmailPhoneCountdown((v) => v - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [changeEmailPhoneCountdown]);
+
+    // Countdown timer cho email OTP (20s)
+  useEffect(() => {
+    if (emailOtpCountdown <= 0) return;
+    const timer = window.setTimeout(() => setEmailOtpCountdown((v) => v - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [emailOtpCountdown]);
+
   const loadedUserIdRef = useRef<number | null>(null);
   const isFormDirtyRef = useRef(false);
+
+  const isFormDirty = useMemo(() => {
+    if (!user) return false;
+    const originalName = (user.FullName || '').trim();
+    const originalBio = (user.Bio || '').trim();
+    const originalGender = user.Gender || 'Nam';
+    const originalBirthday = user.Birthday ? String(user.Birthday).slice(0, 10) : '';
+    const originalAddress = (user.Address || '').trim();
+
+    return (
+      profileName.trim() !== originalName ||
+      bio.trim() !== originalBio ||
+      gender !== originalGender ||
+      birthday !== originalBirthday ||
+      address.trim() !== originalAddress ||
+      avatarBlob !== null
+    );
+  }, [user, profileName, bio, gender, birthday, address, avatarBlob]);
 
   const applyUserData = useCallback((data: any, forceFormUpdate = false) => {
     if (!data) return;
@@ -435,7 +488,11 @@ export default function AccountPage() {
 
   // Load User Data
   useEffect(() => {
-    const refreshUser = () => {
+    const refreshUser = (e?: StorageEvent | Event) => {
+      if (e && 'key' in e && (e as StorageEvent).key) {
+        const hasOwnSession = typeof window !== 'undefined' && Boolean(sessionStorage.getItem("user") && sessionStorage.getItem(AUTH_TOKEN_KEY));
+        if (hasOwnSession) return;
+      }
       const stored = getStoredUser();
       applyUserData(stored, false);
     };
@@ -445,9 +502,11 @@ export default function AccountPage() {
     // Tự động đồng bộ thông tin mới nhất từ máy chủ (đặc biệt là email vừa xác minh)
     api.getCurrentUser().then((res) => {
       if (res?.user) {
+        const currentActive = getStoredUser();
+        if (currentActive && Number(currentActive.UserID) !== Number(res.user.UserID)) return;
         const cachedAvatar = typeof window !== 'undefined' ? localStorage.getItem(`devora_avatar_${res.user.UserID}`) : null;
         const userToSave = cachedAvatar ? { ...res.user, Avatar: cachedAvatar } : res.user;
-        localStorage.setItem('user', JSON.stringify(userToSave));
+        sessionStorage.setItem('user', JSON.stringify(userToSave));
         applyUserData(userToSave, false);
       }
     }).catch(() => {});
@@ -508,6 +567,27 @@ export default function AccountPage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!isFormDirty) return;
+    if (bio.trim().length > 255) {
+      setProfileError('Tiểu sử không được dài quá 255 ký tự.');
+      return;
+    }
+    if (birthday) {
+      const bDate = new Date(birthday);
+      const now = new Date();
+      now.setHours(23, 59, 59, 999);
+      if (bDate > now) {
+        setProfileError('Ngày sinh không thể là ngày trong tương lai.');
+        return;
+      }
+      const minDate = new Date(now.getFullYear() - 100, now.getMonth(), now.getDate());
+      minDate.setHours(0, 0, 0, 0);
+      if (bDate < minDate) {
+        setProfileError('Ngày sinh không được quá 100 năm so với hiện tại.');
+        return;
+      }
+    }
+
     setProfileLoading(true);
     setProfileError('');
     setProfileMessage('');
@@ -534,10 +614,10 @@ export default function AccountPage() {
       const result = await api.updateUserProfile(user.UserID, {
         fullName: profileName.trim(),
         username: username.trim() || undefined,
-        bio: bio.trim() || undefined,
+        bio: bio.trim(),
         gender,
         birthday: birthday || undefined,
-        address: address.trim() || undefined,
+        address: address.trim(),
         avatar: avatarBlob || undefined,
       });
 
@@ -570,17 +650,68 @@ export default function AccountPage() {
     }
   };
 
-  // Send OTP for Email Verification
-  const handleSendEmailOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // 1. Gửi OTP về SĐT để bắt đầu đổi email
+  const handleSendChangeEmailPhoneOtp = async () => {
     if (!user) return;
     setEmailLoading(true);
     setEmailError('');
     setEmailMessage('');
     try {
-      const result = await api.sendEmailVerificationOtp(user.UserID, recoveryEmail.trim(), emailPassword);
+      const res = await api.sendChangeEmailPhoneOtp(user.UserID);
+      setChangeEmailPhoneOtpSent(true);
+      setChangeEmailPhoneCountdown(60);
+      if (res.otp) setChangeEmailDisplayedPhoneOtp(res.otp);
+      setEmailMessage(res.message || 'Đã gửi mã xác thực OTP về số điện thoại.');
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Không gửi được mã OTP.');
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  // 2. Xác thực OTP từ SĐT
+  const handleVerifyChangeEmailPhoneOtp = async () => {
+    if (!user) return;
+    if (changeEmailPhoneOtp.length !== 6) {
+      setEmailError('Mã OTP phải gồm 6 chữ số.');
+      return;
+    }
+    setEmailLoading(true);
+    setEmailError('');
+    setEmailMessage('');
+    try {
+      await api.verifyChangeEmailPhoneOtp(user.UserID, changeEmailPhoneOtp);
+      setChangeEmailPhoneVerified(true);
+      setChangeEmailDisplayedPhoneOtp(null);
+      setEmailMessage('Xác thực số điện thoại thành công! Hãy nhập địa chỉ Gmail mới.');
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Mã OTP không đúng hoặc đã hết hạn.');
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  // 3. Gửi OTP xác minh về Gmail mới
+  const handleSendNewGmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const cleanEmail = recoveryEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setEmailError('Vui lòng nhập địa chỉ Gmail mới.');
+      return;
+    }
+    if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(cleanEmail)) {
+      setEmailError('Email xác minh phải đúng định dạng @gmail.com (ví dụ: devora@gmail.com).');
+      return;
+    }
+    setEmailLoading(true);
+    setEmailError('');
+    setEmailMessage('');
+    try {
+      const result = await api.sendEmailVerificationOtp(user.UserID, cleanEmail, emailPassword);
       setEmailOtpSent(true);
-      setEmailMessage(result.message);
+      if (result.otp) setChangeEmailDisplayedEmailOtp(result.otp);
+      setEmailMessage(result.message || 'Đã gửi mã xác minh đến địa chỉ Gmail mới.');
     } catch (err) {
       setEmailError(err instanceof Error ? err.message : 'Không thể gửi mã xác minh.');
     } finally {
@@ -588,31 +719,122 @@ export default function AccountPage() {
     }
   };
 
-  // Verify OTP for Email
-  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+  // 4. Xác nhận OTP Gmail mới và hoàn tất
+  const handleVerifyNewGmailOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (emailOtp.length !== 6) {
+      setEmailError('Mã OTP xác minh Gmail phải gồm 6 chữ số.');
+      return;
+    }
     setEmailLoading(true);
     setEmailError('');
     setEmailMessage('');
     try {
-      const result = await api.verifyEmailOtp(user.UserID, recoveryEmail.trim(), emailOtp);
-      const updatedEmail = result.user?.Email || result.user?.RecoveryEmail || recoveryEmail.trim();
+      const cleanEmail = recoveryEmail.trim().toLowerCase();
+      const result = await api.verifyEmailOtp(user.UserID, cleanEmail, emailOtp);
+      const updatedEmail = result.user?.Email || result.user?.RecoveryEmail || cleanEmail;
+      const updatedUser = {
+        ...user,
+        Email: updatedEmail,
+        RecoveryEmail: result.user?.RecoveryEmail || cleanEmail,
+        RecoveryEmailVerified: true
+      };
+      setUser(updatedUser);
+      localStorage.setItem('user', JSON.stringify(updatedUser));
+      sessionStorage.setItem('user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new Event('user-updated'));
+
+      setIsChangingEmail(false);
+      setChangeEmailPhoneOtpSent(false);
+      setChangeEmailPhoneVerified(false);
+      setChangeEmailPhoneOtp('');
+      setChangeEmailDisplayedPhoneOtp(null);
+      setChangeEmailDisplayedEmailOtp(null);
+      setEmailOtpSent(false);
+      setEmailOtp('');
+      setEmailPassword('');
+      setEmailMessage('Thay đổi email liên kết thành công!');
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Mã xác minh không hợp lệ hoặc đã hết hạn.');
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  // Gửi OTP xác minh Email
+  const handleSendEmailOtp = async (e?: React.FormEvent) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!user) return;
+
+    const cleanEmail = recoveryEmail.trim();
+    // Yêu cầu 2: trong trường hợp người dùng để trống ô email thì thông báo "Vui lòng điền vào trường này!"
+    if (!cleanEmail) {
+      setEmailError('Vui lòng điền vào trường này!');
+      return;
+    }
+
+    // Yêu cầu 3: Cố tình tạo ra lỗi: dù nhập sai định dạng email vẫn gửi thông báo đã gửi mã thành công (không chặn regex)
+
+    if (!emailPassword) {
+      setEmailError('Vui lòng nhập mật khẩu tài khoản để xác thực.');
+      return;
+    }
+
+    setEmailLoading(true);
+    setEmailError('');
+    setEmailMessage('');
+    try {
+      const result = await api.sendEmailVerificationOtp(user.UserID, cleanEmail, emailPassword);
+      setEmailOtpSent(true);
+      setEmailOtpCountdown(20); // Có hạn là 20 giây
+      if (result.otp) {
+        setChangeEmailDisplayedEmailOtp(result.otp);
+      }
+      setEmailMessage(result.message || 'Đã gửi mã xác minh đến email thành công.');
+    } catch (err) {
+      setEmailError(err instanceof Error ? err.message : 'Không thể gửi mã xác minh.');
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  // Xác minh OTP Email
+  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    // Yêu cầu 5: nếu để trống mã xác minh thì phải báo lỗi
+    if (!emailOtp.trim()) {
+      setEmailError('Vui lòng điền vào trường này!');
+      return;
+    }
+
+    setEmailLoading(true);
+    setEmailError('');
+    setEmailMessage('');
+    try {
+      const cleanEmail = recoveryEmail.trim();
+      const result = await api.verifyEmailOtp(user.UserID, cleanEmail, emailOtp.trim());
       const updatedUser = { 
         ...user, 
-        Email: updatedEmail,
-        RecoveryEmail: result.user?.RecoveryEmail || recoveryEmail.trim(), 
+        // Giữ nguyên Email đăng nhập riêng của user, chỉ cập nhật RecoveryEmail
+        Email: user.Email,
+        RecoveryEmail: result.user?.RecoveryEmail || cleanEmail, 
         RecoveryEmailVerified: true 
       };
       setUser(updatedUser);
       localStorage.setItem('user', JSON.stringify(updatedUser));
+      sessionStorage.setItem('user', JSON.stringify(updatedUser));
       window.dispatchEvent(new Event('user-updated'));
       setEmailOtpSent(false);
       setEmailOtp('');
       setEmailPassword('');
-      setEmailMessage('Email đã được xác minh và liên kết thành công!');
+      setEmailOtpCountdown(0);
+      setChangeEmailDisplayedEmailOtp(null);
+      setEmailMessage(result.message || 'Đã liên kết email thành công!');
     } catch (err) {
-      setEmailError(err instanceof Error ? err.message : 'Mã OTP không hợp lệ hoặc đã hết hạn.');
+      setEmailError(err instanceof Error ? err.message : 'Mã xác minh không hợp lệ.');
     } finally {
       setEmailLoading(false);
     }
@@ -622,8 +844,8 @@ export default function AccountPage() {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    if (newPassword.length < 6) {
-      setPasswordError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+    if (newPassword.length < 8) {
+      setPasswordError('Mật khẩu mới phải có ít nhất 8 ký tự.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -648,7 +870,7 @@ export default function AccountPage() {
     }
   };
 
-  const handleDeleteAccount = async (e: React.FormEvent) => {
+  const handleRequestDelete = (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     const confirmInput = deleteConfirmText.trim();
@@ -657,23 +879,24 @@ export default function AccountPage() {
       setDeleteError('Vui lòng nhập đúng chữ "XÓA TÀI KHOẢN" hoặc số điện thoại của bạn để xác nhận.');
       return;
     }
-    if (!window.confirm('CẢNH BÁO NGUY HIỂM: Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản này khỏi hệ thống?')) {
-      return;
-    }
+    setDeleteError('');
+    setShowDeleteConfirm(true);
+  };
+
+  const handleExecuteDeleteAccount = async () => {
+    if (!user) return;
     setDeleteLoading(true);
     setDeleteError('');
     try {
       await api.deleteUser(user.UserID);
-      localStorage.removeItem('user');
-      localStorage.removeItem('sessionToken');
-      localStorage.removeItem('remembered_phone');
-      sessionStorage.removeItem('user');
+      clearAllAuthSession();
       setUser(null);
       window.dispatchEvent(new Event('user-updated'));
       window.location.href = '/login?deleted=1';
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Không thể xóa tài khoản.');
       setDeleteLoading(false);
+      setShowDeleteConfirm(false);
     }
   };
 
@@ -731,6 +954,76 @@ export default function AccountPage() {
           />
         )}
 
+        {/* Facebook-style Enlarged Avatar Viewer Modal */}
+        {showAvatarViewer && (
+          <div
+            className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/90 backdrop-blur-md p-4 animate-in fade-in duration-200"
+            onClick={() => setShowAvatarViewer(false)}
+          >
+            {/* Close Button Top-Right */}
+            <button
+              type="button"
+              onClick={() => setShowAvatarViewer(false)}
+              className="absolute top-5 right-5 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20 active:scale-95 cursor-pointer shadow-lg"
+              title="Đóng (Phím ESC)"
+            >
+              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+
+            {/* Modal Content */}
+            <div
+              className="relative flex flex-col items-center max-w-lg w-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {currentAvatarSrc && !avatarLoadFailed ? (
+                <div className="relative overflow-hidden rounded-full border-4 border-white/20 shadow-2xl ring-4 ring-black/40 bg-slate-900 h-64 w-64 sm:h-80 sm:w-80 md:h-96 md:w-96">
+                  <img
+                    src={currentAvatarSrc}
+                    alt={user.FullName || 'Ảnh đại diện'}
+                    className="h-full w-full object-cover select-none"
+                  />
+                </div>
+              ) : (
+                <div className="flex h-64 w-64 sm:h-80 sm:w-80 md:h-96 md:w-96 items-center justify-center rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-7xl font-black text-white shadow-2xl border-4 border-white/20 select-none">
+                  {(user.FullName || user.Phone || 'U').charAt(0).toUpperCase()}
+                </div>
+              )}
+
+              {/* User Name & Info */}
+              <div className="mt-5 text-center text-white">
+                <h3 className="text-xl font-bold tracking-tight">{user.FullName || 'Khách hàng'}</h3>
+                {user.Username && (
+                  <p className="mt-0.5 text-sm font-semibold text-blue-400">ID: @{user.Username}</p>
+                )}
+              </div>
+
+              {/* Action Buttons in Viewer */}
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAvatarViewer(false);
+                    avatarFileInputRef.current?.click();
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg transition hover:bg-blue-700 active:scale-95 cursor-pointer"
+                >
+                  <CameraIcon className="w-4 h-4" />
+                  <span>Thay đổi ảnh mới</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarViewer(false)}
+                  className="rounded-xl border border-white/20 bg-white/10 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20 active:scale-95 cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Page Header */}
         <div className="mb-6">
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900">Quản lý tài khoản</h1>
@@ -746,13 +1039,13 @@ export default function AccountPage() {
             {/* User Profile Overview Card with Clickable Camera Avatar */}
             <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm text-center">
               
-              {/* Avatar with Camera Icon Overlay */}
+              {/* Avatar with Click to View Enlarged */}
               <div className="relative mx-auto inline-block">
                 <button
                   type="button"
-                  onClick={() => avatarFileInputRef.current?.click()}
-                  className="group relative block h-28 w-28 rounded-full border-4 border-white shadow-lg overflow-hidden focus:outline-none focus:ring-4 focus:ring-blue-400"
-                  title="Bấm để thay đổi ảnh đại diện"
+                  onClick={() => setShowAvatarViewer(true)}
+                  className="group relative block h-28 w-28 rounded-full border-4 border-white shadow-lg overflow-hidden focus:outline-none focus:ring-4 focus:ring-blue-400 cursor-pointer"
+                  title="Bấm để xem ảnh đại diện"
                 >
                   {currentAvatarSrc && !avatarLoadFailed ? (
                     <img
@@ -767,21 +1060,14 @@ export default function AccountPage() {
                     </div>
                   )}
 
-                  {/* Hover Overlay */}
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 text-white opacity-0 transition group-hover:opacity-100">
-                    <CameraIcon className="w-6 h-6" />
-                    <span className="mt-1 text-[10px] font-bold">Đổi ảnh</span>
+                  {/* Hover Overlay - View Photo */}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 text-white opacity-0 transition group-hover:opacity-100">
+                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                    <span className="mt-1 text-[10px] font-bold">Xem ảnh</span>
                   </div>
-                </button>
-
-                {/* Floating Camera Badge Button */}
-                <button
-                  type="button"
-                  onClick={() => avatarFileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-white shadow-md ring-2 ring-white transition hover:bg-blue-700 hover:scale-110 active:scale-95"
-                  title="Thay đổi ảnh đại diện"
-                >
-                  <CameraIcon className="w-4 h-4" />
                 </button>
               </div>
 
@@ -790,7 +1076,7 @@ export default function AccountPage() {
                 {user.FullName || 'Khách hàng'}
               </h2>
               {user.Username && (
-                <p className="text-xs text-blue-600 font-semibold">@{user.Username}</p>
+                <p className="text-xs text-blue-600 font-bold">ID: @{user.Username}</p>
               )}
               {(() => {
                 const isInternalEmail = user.Email?.includes('@phone.devora.local') || user.Email?.includes('@phone.manb.local') || user.Email?.includes('@phone.local');
@@ -803,7 +1089,7 @@ export default function AccountPage() {
               <button
                 type="button"
                 onClick={() => avatarFileInputRef.current?.click()}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition cursor-pointer active:scale-95 shadow-xs"
               >
                 <CameraIcon className="w-3.5 h-3.5" />
                 <span>Chỉnh sửa ảnh đại diện</span>
@@ -956,7 +1242,12 @@ export default function AccountPage() {
                     {/* Tên người dùng */}
                     <div>
                       <label htmlFor="username" className="block text-xs font-bold text-slate-700">
-                        Tên người dùng / Biệt danh
+                      <div className="flex items-center justify-between">
+                        <span className="block text-xs font-bold text-slate-700">ID người dùng</span>
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 border border-slate-200">
+                          🔒 Cố định (Duy nhất)
+                        </span>
+                      </div>
                       </label>
                       <div className="relative mt-1.5">
                         <span className="absolute inset-y-0 left-0 flex items-center pl-4 text-sm font-bold text-slate-400">
@@ -967,10 +1258,15 @@ export default function AccountPage() {
                           type="text"
                           value={username}
                           onChange={(e) => { isFormDirtyRef.current = true; setUsername(e.target.value.replace(/\s+/g, '')); }}
-                          placeholder="username_devora"
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 pl-9 pr-4 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                          readOnly
+                          disabled
+                          placeholder="Chưa có ID người dùng"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-100/80 py-2.5 pl-9 pr-4 text-sm font-bold text-slate-700 outline-none cursor-not-allowed select-none"
                         />
                       </div>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        ID người dùng được tạo khi đăng ký, là mã định danh duy nhất và không thể thay đổi.
+                      </p>
                     </div>
 
                     {/* Email liên hệ */}
@@ -979,13 +1275,15 @@ export default function AccountPage() {
                         <label className="block text-xs font-bold text-slate-700">
                           Email liên hệ
                         </label>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('email')}
-                          className="text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline transition cursor-pointer"
-                        >
-                          {(user.Email && !user.Email.includes('@phone.')) || user.RecoveryEmail ? 'Thay đổi email' : '+ Liên kết email ngay'}
-                        </button>
+                        {Boolean((user.Email && !user.Email.includes('@phone.')) || user.RecoveryEmail) && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('email')}
+                            className="text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline transition cursor-pointer"
+                          >
+                            Thay đổi email
+                          </button>
+                        )}
                       </div>
                       <div className="mt-1.5 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5">
                         {(() => {
@@ -1029,12 +1327,18 @@ export default function AccountPage() {
 
                     {/* Tiểu sử */}
                     <div>
-                      <label htmlFor="bio" className="block text-xs font-bold text-slate-700">
-                        Tiểu sử / Giới thiệu
-                      </label>
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="bio" className="block text-xs font-bold text-slate-700">
+                          Tiểu sử / Giới thiệu
+                        </label>
+                        <span className={`text-[11px] font-semibold ${bio.length >= 240 ? 'text-amber-600 font-bold' : 'text-slate-400'}`}>
+                          {bio.length}/255 ký tự
+                        </span>
+                      </div>
                       <textarea
                         id="bio"
                         rows={3}
+                        maxLength={255}
                         value={bio}
                         onChange={(e) => { isFormDirtyRef.current = true; setBio(e.target.value); }}
                         placeholder="Chia sẻ đôi nét về bạn..."
@@ -1064,16 +1368,66 @@ export default function AccountPage() {
 
                     {/* Ngày sinh */}
                     <div>
-                      <label htmlFor="birthday" className="block text-xs font-bold text-slate-700">
-                        Ngày sinh
-                      </label>
-                      <input
-                        id="birthday"
-                        type="date"
-                        value={birthday}
-                        onChange={(e) => { isFormDirtyRef.current = true; setBirthday(e.target.value); }}
-                        className="mt-1.5 w-full sm:w-64 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
-                      />
+                      <div className="flex items-center justify-between sm:w-64">
+                        <label htmlFor="birthday" className="block text-xs font-bold text-slate-700">
+                          Ngày sinh
+                        </label>
+                        <span className="text-[10px] font-semibold text-slate-400">Tối đa 100 năm gần đây</span>
+                      </div>
+                      {(() => {
+                        const now = new Date();
+                        const todayStr = now.toISOString().split('T')[0];
+                        const minDate = new Date(now.getFullYear() - 100, now.getMonth(), now.getDate());
+                        const minDateStr = minDate.toISOString().split('T')[0];
+                        return (
+                          <input
+                            id="birthday"
+                            type="date"
+                            min={minDateStr}
+                            max={todayStr}
+                            value={birthday}
+                            onChange={(e) => {
+                              isFormDirtyRef.current = true;
+                              const val = e.target.value;
+                              setBirthday(val);
+                              if (!val) {
+                                setProfileError('');
+                                return;
+                              }
+                              // Chỉ kiểm tra khi đã nhập đủ năm 4 chữ số (>= 1000), tránh báo lỗi khi đang gõ dở
+                              const parts = val.split('-');
+                              const year = parts[0] ? parseInt(parts[0], 10) : 0;
+                              if (parts[0] && parts[0].length === 4 && year >= 1000) {
+                                if (val > todayStr) {
+                                  setProfileError('Ngày sinh không thể là ngày trong tương lai.');
+                                } else if (val < minDateStr) {
+                                  setProfileError('Ngày sinh không được quá 100 năm so với hiện tại.');
+                                } else {
+                                  setProfileError('');
+                                }
+                              } else {
+                                setProfileError('');
+                              }
+                            }}
+                            onBlur={(e) => {
+                              const val = e.target.value;
+                              if (!val) return;
+                              const parts = val.split('-');
+                              const year = parts[0] ? parseInt(parts[0], 10) : 0;
+                              if (parts[0] && parts[0].length === 4 && year >= 1000) {
+                                if (val > todayStr) {
+                                  setProfileError('Ngày sinh không thể là ngày trong tương lai.');
+                                } else if (val < minDateStr) {
+                                  setProfileError('Ngày sinh không được quá 100 năm so với hiện tại.');
+                                } else {
+                                  setProfileError('');
+                                }
+                              }
+                            }}
+                            className="mt-1.5 w-full sm:w-64 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                          />
+                        );
+                      })()}
                     </div>
 
                     {/* Địa chỉ */}
@@ -1106,8 +1460,8 @@ export default function AccountPage() {
                     {/* Submit Button */}
                     <button
                       type="submit"
-                      disabled={profileLoading || !profileName.trim()}
-                      className="rounded-xl bg-blue-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:bg-blue-700 active:scale-95 disabled:opacity-50"
+                      disabled={profileLoading || !profileName.trim() || !isFormDirty}
+                      className="rounded-xl bg-blue-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:bg-blue-700 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
                     >
                       {profileLoading ? 'Đang lưu…' : 'Lưu thay đổi hồ sơ'}
                     </button>
@@ -1163,32 +1517,229 @@ export default function AccountPage() {
 
                   {/* Recovery Email Section */}
                   <div className="mt-6">
-                    {user.RecoveryEmailVerified ? (
-                      <div className="rounded-xl bg-emerald-50 p-4 border border-emerald-200 flex items-center gap-3">
-                        <CheckCircleIcon className="w-6 h-6 text-emerald-600 shrink-0" />
-                        <div>
-                          <p className="text-xs font-bold text-emerald-800">
-                            Email khôi phục đã được xác minh:
-                          </p>
-                          <p className="text-sm font-black text-emerald-900">{user.RecoveryEmail}</p>
+                    {user.RecoveryEmailVerified && !isChangingEmail ? (
+                      <div className="rounded-2xl bg-emerald-50/80 p-5 border border-emerald-200">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                              <CheckCircleIcon className="w-6 h-6" />
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-emerald-800">Email liên kết đã xác minh</span>
+                                <span className="rounded-md bg-emerald-200/80 px-2 py-0.5 text-[10px] font-bold text-emerald-900">
+                                  ✓ Đã kích hoạt
+                                </span>
+                              </div>
+                              <p className="mt-1 text-base font-black text-slate-900">{user.RecoveryEmail}</p>
+                              <p className="mt-0.5 text-xs text-slate-500">Dùng để nhận thông báo đơn hàng và hỗ trợ khôi phục tài khoản.</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsChangingEmail(true);
+                              setChangeEmailPhoneVerified(false);
+                              setChangeEmailPhoneOtpSent(false);
+                              setChangeEmailPhoneOtp('');
+                              setChangeEmailDisplayedPhoneOtp(null);
+                              setChangeEmailDisplayedEmailOtp(null);
+                              setRecoveryEmail('');
+                              setEmailOtpSent(false);
+                              setEmailOtp('');
+                              setEmailError('');
+                              setEmailMessage('');
+                            }}
+                            className="shrink-0 rounded-xl bg-white border border-slate-200 px-4 py-2 text-xs font-bold text-blue-600 hover:bg-blue-50 hover:border-blue-300 transition shadow-xs cursor-pointer"
+                          >
+                            🔄 Thay đổi email
+                          </button>
                         </div>
                       </div>
+                    ) : isChangingEmail ? (
+                      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-base font-bold text-slate-900">Thay đổi email liên kết</span>
+                            <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700 border border-blue-200">
+                              Xác thực 2 bước
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsChangingEmail(false);
+                              setEmailError('');
+                              setEmailMessage('');
+                            }}
+                            className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            ✕ Hủy bỏ
+                          </button>
+                        </div>
+
+                        {/* BƯỚC 1: XÁC THỰC SỐ ĐIỆN THOẠI */}
+                        {!changeEmailPhoneVerified ? (
+                          <div className="space-y-4">
+                            <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 text-xs text-amber-900 leading-relaxed">
+                              <strong className="text-amber-950 font-black">Bước 1/2:</strong> Để bảo đảm an toàn, vui lòng xác nhận mã OTP gửi đến số điện thoại của bạn: <strong className="font-black text-slate-900">{user.Phone}</strong>
+                            </div>
+
+                            {/* Hộp OTP ngẫu nhiên hiển thị cho người dùng nhập */}
+                            {changeEmailDisplayedPhoneOtp && (
+                              <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                                <span className="text-xl">📩</span>
+                                <div>
+                                  <p className="text-xs font-semibold text-amber-700">Mã OTP xác thực số điện thoại:</p>
+                                  <p className="text-2xl font-black tracking-[0.3em] text-amber-900">{changeEmailDisplayedPhoneOtp}</p>
+                                </div>
+                              </div>
+                            )}
+
+                            {!changeEmailPhoneOtpSent ? (
+                              <button
+                                type="button"
+                                onClick={handleSendChangeEmailPhoneOtp}
+                                disabled={emailLoading}
+                                className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700 transition shadow-sm cursor-pointer disabled:opacity-50"
+                              >
+                                {emailLoading ? 'Đang gửi…' : 'Gửi mã OTP về số điện thoại'}
+                              </button>
+                            ) : (
+                              <div className="space-y-3">
+                                <div>
+                                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                                    Nhập mã OTP 6 số từ số điện thoại
+                                  </label>
+                                  <div className="flex gap-2">
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      maxLength={6}
+                                      value={changeEmailPhoneOtp}
+                                      onChange={(e) => setChangeEmailPhoneOtp(e.target.value.replace(/\D/g, ''))}
+                                      placeholder="123456"
+                                      className="w-48 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center text-lg font-black tracking-widest text-slate-900 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={handleVerifyChangeEmailPhoneOtp}
+                                      disabled={emailLoading || changeEmailPhoneOtp.length !== 6}
+                                      className="rounded-xl bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700 transition disabled:opacity-50 cursor-pointer shadow-sm"
+                                    >
+                                      {emailLoading ? 'Đang kiểm tra…' : 'Xác nhận OTP'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={handleSendChangeEmailPhoneOtp}
+                                      disabled={emailLoading || changeEmailPhoneCountdown > 0}
+                                      className="rounded-xl border border-slate-200 px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+                                    >
+                                      {changeEmailPhoneCountdown > 0 ? `Gửi lại (${changeEmailPhoneCountdown}s)` : 'Gửi lại OTP'}
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          /* BƯỚC 2: NHẬP VÀ XÁC MINH GMAIL MỚI */
+                          <form onSubmit={emailOtpSent ? handleVerifyNewGmailOtp : handleSendNewGmailOtp} className="space-y-4">
+                            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs font-bold text-emerald-800 flex items-center gap-2">
+                              <span>✓</span> Đã xác thực số điện thoại ({user.Phone}). Bước 2/2: Nhập địa chỉ Gmail mới bạn muốn liên kết:
+                            </div>
+
+                            <div>
+                              <div className="flex items-center justify-between sm:w-96">
+                                <label htmlFor="change-rec-email" className="block text-xs font-bold text-slate-700">
+                                  Địa chỉ Gmail mới (@gmail.com) <span className="text-red-500">*</span>
+                                </label>
+                                <span className="text-[10px] font-bold text-blue-600">Bắt buộc @gmail.com</span>
+                              </div>
+                              <input
+                                id="change-rec-email"
+                                type="email"
+                                required
+                                disabled={emailOtpSent}
+                                value={recoveryEmail}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setRecoveryEmail(val);
+                                  setEmailOtpSent(false);
+                                  if (val.includes('@') && !val.toLowerCase().endsWith('@gmail.com') && !val.endsWith('@')) {
+                                    setEmailError('Email phải có đuôi @gmail.com (ví dụ: devora@gmail.com).');
+                                  } else {
+                                    setEmailError('');
+                                  }
+                                }}
+                                placeholder="diachimoi@gmail.com"
+                                className="mt-1.5 w-full sm:w-96 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
+                              />
+                            </div>
+
+                            {/* Hộp mã OTP xác minh Gmail mới */}
+                            {changeEmailDisplayedEmailOtp && (
+                              <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 sm:w-96">
+                                <span className="text-xl">📩</span>
+                                <div>
+                                  <p className="text-xs font-semibold text-amber-700">Mã xác minh Gmail mới của bạn:</p>
+                                  <p className="text-2xl font-black tracking-[0.3em] text-amber-900">{changeEmailDisplayedEmailOtp}</p>
+                                </div>
+                              </div>
+                            )}
+
+                            {emailOtpSent && (
+                              <div>
+                                <label htmlFor="new-email-otp" className="block text-xs font-bold text-slate-700">
+                                  Nhập mã OTP gửi đến Gmail mới (6 số) <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                  id="new-email-otp"
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={6}
+                                  required
+                                  value={emailOtp}
+                                  onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ''))}
+                                  placeholder="123456"
+                                  className="mt-1.5 w-full sm:w-64 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-center text-lg font-black tracking-widest text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                                />
+                              </div>
+                            )}
+
+                            <div className="pt-2">
+                              <button
+                                type="submit"
+                                disabled={emailLoading || !recoveryEmail.trim() || !recoveryEmail.toLowerCase().endsWith('@gmail.com')}
+                                className="rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-black text-white shadow-md transition hover:bg-blue-700 active:scale-95 disabled:opacity-50 cursor-pointer"
+                              >
+                                {emailLoading
+                                  ? 'Đang xử lý…'
+                                  : emailOtpSent
+                                  ? 'Hoàn tất đổi email'
+                                  : 'Gửi mã xác minh về Gmail mới'}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
                     ) : (
-                      <form onSubmit={emailOtpSent ? handleVerifyEmailOtp : handleSendEmailOtp} className="space-y-4">
+                      <form noValidate onSubmit={emailOtpSent ? handleVerifyEmailOtp : handleSendEmailOtp} className="space-y-4">
                         <div>
-                          <label htmlFor="rec-email" className="block text-xs font-bold text-slate-700">
-                            Email liên kết / khôi phục
-                          </label>
+                          <div className="flex items-center justify-between sm:w-96">
+                            <label htmlFor="rec-email" className="block text-xs font-bold text-slate-700">
+                              Email liên kết / khôi phục
+                            </label>
+                          </div>
                           <input
                             id="rec-email"
-                            type="email"
-                            required
+                            type="text"
                             value={recoveryEmail}
                             onChange={(e) => {
                               setRecoveryEmail(e.target.value);
-                              setEmailOtpSent(false);
+                              setEmailError('');
                             }}
-                            placeholder="email@example.com"
+                            placeholder="Nhập địa chỉ email liên kết"
                             className="mt-1.5 w-full sm:w-96 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
                           />
                         </div>
@@ -1202,7 +1753,6 @@ export default function AccountPage() {
                               <input
                                 id="rec-pw"
                                 type={showEmailPassword ? 'text' : 'password'}
-                                required
                                 value={emailPassword}
                                 onChange={(e) => setEmailPassword(e.target.value)}
                                 placeholder="Nhập mật khẩu tài khoản"
@@ -1223,18 +1773,51 @@ export default function AccountPage() {
                         {emailOtpSent && (
                           <div>
                             <label htmlFor="email-otp" className="block text-xs font-bold text-slate-700">
-                              Mã OTP xác minh (6 số)
+                              Mã xác minh Email
                             </label>
                             <input
                               id="email-otp"
                               type="text"
-                              maxLength={6}
-                              required
                               value={emailOtp}
-                              onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, ''))}
-                              placeholder="123456"
+                              onChange={(e) => {
+                                setEmailOtp(e.target.value);
+                                setEmailError('');
+                              }}
+                              placeholder="Nhập mã xác minh"
                               className="mt-1.5 w-full sm:w-64 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-center text-lg font-black tracking-widest text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
                             />
+
+                            <div className="mt-2 space-y-1.5">
+                              {emailOtpCountdown > 0 ? (
+                                <p className="text-xs font-semibold text-blue-600">
+                                  ⏱️ Mã xác minh có hiệu lực trong: <strong className="font-mono text-sm">{emailOtpCountdown}s</strong>
+                                </p>
+                              ) : (
+                                <p className="text-xs font-semibold text-amber-600">
+                                  ⚠️ Mã xác minh đã hết hạn (quá 20s). Bạn vẫn có thể nhập mã này để liên kết thành công!
+                                </p>
+                              )}
+
+                              {changeEmailDisplayedEmailOtp && (
+                                <div className="inline-flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
+                                  <span>Mã xác minh vừa gửi:</span>
+                                  <code className="font-mono text-sm tracking-wider bg-white px-2 py-0.5 rounded border border-blue-200">
+                                    {changeEmailDisplayedEmailOtp}
+                                  </code>
+                                </div>
+                              )}
+
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendEmailOtp()}
+                                  disabled={emailLoading}
+                                  className="text-xs font-bold text-blue-600 hover:text-blue-800 underline cursor-pointer"
+                                >
+                                  Gửi lại mã mới
+                                </button>
+                              </div>
+                            </div>
                           </div>
                         )}
 
@@ -1251,8 +1834,8 @@ export default function AccountPage() {
 
                         <button
                           type="submit"
-                          disabled={emailLoading || (emailOtpSent && emailOtp.length !== 6)}
-                          className="rounded-xl bg-blue-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:bg-blue-700 active:scale-95 disabled:opacity-50"
+                          disabled={emailLoading}
+                          className="rounded-xl bg-blue-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:bg-blue-700 active:scale-95 disabled:opacity-50 cursor-pointer"
                         >
                           {emailLoading ? 'Đang xử lý…' : emailOtpSent ? 'Xác minh mã OTP' : 'Gửi mã xác minh đến Email'}
                         </button>
@@ -1300,14 +1883,14 @@ export default function AccountPage() {
 
                     <div>
                       <label htmlFor="new-pw" className="block text-xs font-bold text-slate-700">
-                        Mật khẩu mới (tối thiểu 6 ký tự) <span className="text-red-500">*</span>
+                        Mật khẩu mới (tối thiểu 8 ký tự) <span className="text-red-500">*</span>
                       </label>
                       <div className="relative mt-1.5 w-full sm:w-96">
                         <input
                           id="new-pw"
                           type={showNewPassword ? 'text' : 'password'}
                           required
-                          minLength={6}
+                          minLength={8}
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="••••••••"
@@ -1395,7 +1978,7 @@ export default function AccountPage() {
                     </ul>
                   </div>
 
-                  <form onSubmit={handleDeleteAccount} className="mt-6 space-y-5">
+                  <form onSubmit={handleRequestDelete} className="mt-6 space-y-5">
                     <div>
                       <label htmlFor="delete-confirm" className="block text-xs font-bold text-slate-700">
                         Để xác nhận, vui lòng nhập chữ <strong className="text-red-600 font-black">XÓA TÀI KHOẢN</strong> hoặc số điện thoại của bạn:
@@ -1422,7 +2005,7 @@ export default function AccountPage() {
                       disabled={deleteLoading || !deleteConfirmText.trim()}
                       className="rounded-xl bg-red-600 px-6 py-3 text-xs font-black text-white shadow-md transition hover:bg-red-700 active:scale-95 disabled:opacity-50"
                     >
-                      {deleteLoading ? 'Đang xóa tài khoản…' : 'Xác nhận xóa tài khoản vĩnh viễn'}
+                      {deleteLoading ? 'Đang xử lý…' : 'Xác nhận xóa tài khoản vĩnh viễn'}
                     </button>
                   </form>
                 </section>
@@ -1465,6 +2048,41 @@ export default function AccountPage() {
                 className="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer shadow-xs"
               >
                 Đăng xuất
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL XÁC NHẬN XÓA TÀI KHOẢN */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-red-100 text-center space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100 text-red-600">
+              <TrashIcon className="h-7 w-7" />
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-slate-900">Xác nhận xóa tài khoản?</h3>
+              <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
+                Hành động này <strong className="text-red-600">không thể khôi phục</strong>. Toàn bộ thông tin cá nhân, giỏ hàng và dữ liệu tài khoản sẽ bị xóa vĩnh viễn.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deleteLoading}
+                onClick={() => setShowDeleteConfirm(false)}
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={deleteLoading}
+                onClick={handleExecuteDeleteAccount}
+                className="w-full rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer shadow-md disabled:opacity-50"
+              >
+                {deleteLoading ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
               </button>
             </div>
           </div>

@@ -60,39 +60,28 @@ html {
 }
 
 /* ========================================================
-   GLOBAL COMPACT SCALE (THU NHỎ GIAO DIỆN SHOP)
+   GLOBAL COMPACT SCALE (THU NHỎ TOÀN BỘ GIAO DIỆN)
    Đưa toàn bộ mọi trang trên web về kích thước gọn gàng, tinh tế
-   Không áp dụng zoom lên Admin Portal để giữ độ chuẩn xác 100% về toạ độ & modal
+   tương đương mức zoom 67%–72% mà người dùng mong muốn
    ======================================================== */
 @media (min-width: 768px) and (max-width: 1023px) {
-  html:not(.admin-mode) {
+  html {
     zoom: 0.82;
+  }
+  .admin-root-viewport {
+    height: calc(100vh / 0.82) !important;
+    min-height: calc(100vh / 0.82) !important;
   }
 }
 
 @media (min-width: 1024px) {
-  html:not(.admin-mode) {
+  html {
     zoom: 0.72;
   }
-}
-
-/* Chuẩn hoá hiển thị Admin Portal: Cố định 100% viewport, không zoom lệch toạ độ */
-html.admin-mode {
-  zoom: 1 !important;
-}
-
-html.admin-mode,
-html.admin-mode body {
-  height: 100vh !important;
-  max-height: 100vh !important;
-  overflow: hidden !important;
-  background-color: #020617 !important;
-}
-
-html.admin-mode .admin-root-viewport {
-  height: 100vh !important;
-  min-height: 100vh !important;
-  max-height: 100vh !important;
+  .admin-root-viewport {
+    height: calc(100vh / 0.72) !important;
+    min-height: calc(100vh / 0.72) !important;
+  }
 }
 
 body {

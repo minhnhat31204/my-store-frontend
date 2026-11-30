@@ -18,6 +18,7 @@ import {
 } from "@/lib/api";
 import FavoriteButton from "@/app/components/FavoriteButton";
 import ScrollReveal from "@/app/components/ScrollReveal";
+import ProductCard from "@/app/components/ProductCard";
 
 const formatPrice = (value: number | string) =>
   `${Number(value).toLocaleString("vi-VN")} ₫`;
@@ -534,12 +535,16 @@ export default function ProductDetailPage() {
                     <span className={Number(displayStock ?? 0) > 0 ? "text-emerald-700 font-semibold" : "text-rose-600 font-semibold"}>
                       {Number(displayStock ?? 0) > 0 ? `Còn ${displayStock} sản phẩm` : "Tạm hết hàng"}
                     </span>
+                    <span>•</span>
+                    <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
+                      Đã bán {product.SoldCount || 0}
+                    </span>
                   </div>
 
                   <div className="mt-3.5 flex flex-wrap items-baseline gap-2.5">
-                    <strong className="text-2xl sm:text-3xl font-black text-blue-700">{formatPrice(displayPrice)}</strong>
+                    <strong className="text-2xl sm:text-3xl font-black text-rose-600">{formatPrice(displayPrice)}</strong>
                     {product.DiscountPrice && Number(product.DiscountPrice) < Number(product.Price) && !selectedVariant?.Price && (
-                      <del className="text-xs text-slate-400 font-medium">{formatPrice(product.Price)}</del>
+                      <del className="text-xs sm:text-sm text-slate-500 font-semibold line-through">{formatPrice(product.Price)}</del>
                     )}
                   </div>
 
@@ -690,10 +695,10 @@ export default function ProductDetailPage() {
                   <button 
                     onClick={(e) => handleAddToCart(e)} 
                     disabled={adding || Number(displayStock ?? 0) <= 0} 
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-xs sm:text-sm font-black text-white shadow-md transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-xs sm:text-sm font-black text-white shadow-md transition hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed disabled:shadow-none"
                   >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-                    <span>{adding ? "Đang thêm vào giỏ..." : Number(displayStock ?? 0) <= 0 ? "Hết hàng" : "Thêm vào giỏ hàng"}</span>
+                    <span>{adding ? "Đang thêm vào giỏ..." : Number(displayStock ?? 0) <= 0 ? "Báo khi có hàng" : "Thêm vào giỏ hàng"}</span>
                   </button>
                 </div>
               </div>
@@ -797,7 +802,7 @@ export default function ProductDetailPage() {
                   {reviews.length > 0 && <p className="text-xs font-bold text-amber-600">★ {averageRating.toFixed(1)} / 5 ({reviews.length} lượt đánh giá)</p>}
                   {reviewEligibility && reviewEligibility.purchasedQuantity > 0 && (
                     <span className="text-xs font-semibold text-slate-500">
-                      Còn {reviewEligibility.remainingQuantity}/{reviewEligibility.purchasedQuantity} lượt
+                      {reviewEligibility.canReview ? "Chưa đánh giá (còn 1 lượt)" : "Đã đánh giá sản phẩm"}
                     </span>
                   )}
                 </div>
@@ -805,7 +810,7 @@ export default function ProductDetailPage() {
               {reviewEligibility?.canReview && (
                 <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50/70 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-sm text-slate-700">Bạn có thể đánh giá sản phẩm này theo số lượng đã nhận thành công.</p>
+                    <p className="text-sm text-slate-700">Bạn đã mua sản phẩm này và có thể gửi 1 đánh giá trải nghiệm.</p>
                     {!reviewFormOpen && <button type="button" onClick={openReviewForm} className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white hover:bg-amber-600">★ Viết đánh giá</button>}
                   </div>
                   {reviewFormOpen && (
@@ -944,29 +949,26 @@ export default function ProductDetailPage() {
                 <div className="product-grid">
                   {relatedProducts.map((item, idx) => (
                     <ScrollReveal key={item.ProductID} index={idx}>
-                      <Link
-                        href={`/customer/products/${item.ProductID}`}
-                        onClick={() => {
-                          try {
-                            const origin = sessionStorage.getItem(`product_origin_${productId}`) || "home";
-                            sessionStorage.setItem(`product_origin_${item.ProductID}`, origin);
-                            sessionStorage.setItem(`product_return_url_${item.ProductID}`, `/customer/products/${productId}`);
-                            sessionStorage.setItem("active_nav_origin", origin);
-                          } catch {}
+                      <ProductCard
+                        product={item}
+                        origin={sessionStorage.getItem(`product_origin_${productId}`) || "home"}
+                        returnUrl={`/customer/products/${productId}`}
+                        onAdd={(p, e) => {
+                          const user = getStoredUser();
+                          if (!user) {
+                            router.push("/login");
+                            return;
+                          }
+                          animateFlyToCart(e, getPrimaryProductImage(p.ImageUrl));
+                          addToCart({
+                            ProductID: p.ProductID,
+                            ProductName: p.ProductName,
+                            Price: Number(p.DiscountPrice || p.Price),
+                            ImageUrl: getPrimaryProductImage(p.ImageUrl),
+                            StockQuantity: Number(p.StockQuantity ?? 0),
+                          });
                         }}
-                        className="product-card block p-4 transition hover:-translate-y-1 hover:shadow-md h-full"
-                      >
-                        <div className="product-image">
-                          <img
-                            src={getPrimaryProductImage(item.ImageUrl) || "/placeholder.png"}
-                            alt={item.ProductName}
-                          />
-                        </div>
-                        <h3 className="mt-3 font-bold text-slate-900 text-xs sm:text-sm">{item.ProductName}</h3>
-                        <p className="mt-2 font-black text-blue-700 text-sm sm:text-base">
-                          {formatPrice(item.DiscountPrice || item.Price)}
-                        </p>
-                      </Link>
+                      />
                     </ScrollReveal>
                   ))}
                 </div>

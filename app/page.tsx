@@ -8,6 +8,7 @@ import {
   api,
   getCachedProductsSync,
   getPrimaryProductImage,
+  getStoredUser,
   Product,
   Promotion,
 } from "@/lib/api";
@@ -15,6 +16,7 @@ import { addToCart } from "@/lib/cart";
 import { animateFlyToCart } from "@/lib/cart-animation";
 import FavoriteButton from "@/app/components/FavoriteButton";
 import ScrollReveal from "@/app/components/ScrollReveal";
+import ProductCard from "@/app/components/ProductCard";
 
 const FALLBACK_BANNER = "/banner-placeholder.jpg";
 
@@ -40,7 +42,7 @@ export default function Home() {
   const [bannerLoading, setBannerLoading] = useState(true);
   const [error, setError] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [visibleCount, setVisibleCount] = useState(8);
+  const [visibleCount, setVisibleCount] = useState(10);
 
   const handleSetVisibleCount = (updater: number | ((prev: number) => number)) => {
     setVisibleCount((prev) => {
@@ -73,13 +75,13 @@ export default function Home() {
       if (isBackFromProduct) {
         const saved = sessionStorage.getItem("home_visible_count");
         const savedCount = saved ? parseInt(saved, 10) : 0;
-        if (savedCount >= 8) setVisibleCount(savedCount);
+        if (savedCount >= 10) setVisibleCount(savedCount);
       } else {
         sessionStorage.removeItem("home_visible_count");
-        setVisibleCount(8);
+        setVisibleCount(10);
       }
     } catch {
-      setVisibleCount(8);
+      setVisibleCount(10);
     }
 
     const cachedProducts = getCachedProductsSync() || [];
@@ -217,6 +219,11 @@ export default function Home() {
   const remainingCount = Math.max(filteredProducts.length - visibleCount, 0);
 
   async function handleAdd(product: Product, event: React.MouseEvent) {
+    const user = getStoredUser();
+    if (!user) {
+      router.push("/login");
+      return;
+    }
     animateFlyToCart(event, getPrimaryProductImage(product.ImageUrl));
     try {
       await addToCart({
@@ -351,10 +358,10 @@ export default function Home() {
             </div>
           ) : (
             <div className="banner-fallback">
-              <p>SẮM LAPTOP GAMING</p>
-              <h1>NHẬN NGAY ƯU ĐÃI</h1>
-              <strong>500.000 VNĐ</strong>
-              <span>BACK TO SCHOOL • ƯU ĐÃI CỰC HOT</span>
+              <p>DEVORA OFFICIAL STORE</p>
+              <h1>SẮM LAPTOP CHÍNH HÃNG</h1>
+              <strong>ƯU ĐÃI LÊN ĐẾN 2.000.000 ₫</strong>
+              <span>BẢO HÀNH 1 ĐỔI 1 • TRẢ GÓP 0% • GIAO SIÊU TỐC 2H TOÀN QUỐC</span>
             </div>
           )}
 
@@ -425,7 +432,12 @@ export default function Home() {
               <div className="product-grid">
                 {visibleProducts.map((product, idx) => (
                   <ScrollReveal key={product.ProductID} index={idx}>
-                    <ProductCard product={product} onAdd={(e) => handleAdd(product, e)} />
+                    <ProductCard
+                      product={product}
+                      origin="home"
+                      returnUrl="/"
+                      onAdd={(p, e) => handleAdd(p, e)}
+                    />
                   </ScrollReveal>
                 ))}
               </div>
@@ -434,23 +446,23 @@ export default function Home() {
                 <button
                   type="button"
                   className="load-more-button"
-                  onClick={() => handleSetVisibleCount((count) => count + 8)}
+                  onClick={() => handleSetVisibleCount((count) => count + 10)}
                 >
                   Xem tiếp {remainingCount} sản phẩm
                 </button>
-              ) : visibleCount > 8 ? (
+              ) : visibleCount > 10 ? (
                 <div className="text-center mt-8 flex flex-col items-center gap-2">
                   <p className="text-xs text-slate-500 font-medium">Đã hiển thị toàn bộ {filteredProducts.length} sản phẩm</p>
                   <button
                     type="button"
                     onClick={() => {
-                      handleSetVisibleCount(8);
+                      handleSetVisibleCount(10);
                       const el = document.getElementById("featured-products");
                       if (el) el.scrollIntoView({ behavior: "smooth" });
                     }}
                     className="px-5 py-2 rounded-full border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-blue-600 shadow-xs transition active:scale-95 cursor-pointer"
                   >
-                    Thu gọn về 8 sản phẩm
+                    Thu gọn về 10 sản phẩm
                   </button>
                 </div>
               ) : null}
@@ -459,94 +471,5 @@ export default function Home() {
         </section>
       </div>
     </main>
-  );
-}
-
-function ProductCard({ product, onAdd }: { product: Product; onAdd: (e: React.MouseEvent) => void }) {
-  const router = useRouter();
-  const price = Number(product.DiscountPrice || product.Price);
-  const oldPrice = Number(product.Price);
-  const discountPercent = oldPrice > price
-    ? Math.round(((oldPrice - price) / oldPrice) * 100)
-    : 0;
-
-  // Xử lý tách lấy ảnh đầu tiên và kiểm tra xem có phải là đường dẫn URL hợp lệ hay không
-  const displayImage = getPrimaryProductImage(product.ImageUrl) || "/placeholder.png";
-
-  const handleCardClick = (e: React.MouseEvent) => {
-    // Nếu bấm vào nút thêm giỏ hàng hoặc nút yêu thích thì không kích hoạt chuyển trang
-    const target = (e.target as HTMLElement)?.closest("button, .favorite-btn, .add-button");
-    if (target) return;
-
-    try {
-      sessionStorage.setItem(`product_origin_${product.ProductID}`, "home");
-      sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/");
-      sessionStorage.setItem("active_nav_origin", "home");
-    } catch {}
-    router.push(`/customer/products/${product.ProductID}`);
-  };
-
-  return (
-    <article
-      onClick={handleCardClick}
-      className="product-card flex flex-col h-full cursor-pointer transition"
-    >
-      <div className="product-image">
-        <Link
-          href={`/customer/products/${product.ProductID}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            try {
-              sessionStorage.setItem(`product_origin_${product.ProductID}`, "home");
-              sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/");
-              sessionStorage.setItem("active_nav_origin", "home");
-            } catch {}
-          }}
-          aria-label={`Xem chi tiết ${product.ProductName}`}
-        >
-          <img src={displayImage} alt={product.ProductName} />
-        </Link>
-        <FavoriteButton product={product} />
-      </div>
-      <div className="product-info flex flex-col flex-grow">
-        {discountPercent > 0 && <div className="discount-tag">TIẾT KIỆM {discountPercent}%</div>}
-        <h3>
-          <Link
-            href={`/customer/products/${product.ProductID}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              try {
-                sessionStorage.setItem(`product_origin_${product.ProductID}`, "home");
-                sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/");
-                sessionStorage.setItem("active_nav_origin", "home");
-              } catch {}
-            }}
-            className="hover:text-blue-700"
-          >
-            {product.ProductName}
-          </Link>
-        </h3>
-        
-        <div className="mt-auto pt-2">
-          <div className="price-row">
-            <strong>{price.toLocaleString("vi-VN")} ₫</strong>
-            {oldPrice > price && <del>{oldPrice.toLocaleString("vi-VN")} ₫</del>}
-          </div>
-          <p className={`mb-2 text-xs font-semibold ${Number(product.StockQuantity ?? 0) > 0 ? "text-slate-500" : "text-red-600"}`}>
-            {Number(product.StockQuantity ?? 0) > 0 ? `Còn ${product.StockQuantity} sản phẩm` : "Tạm hết hàng"}
-          </p>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onAdd(e);
-            }}
-            disabled={Number(product.StockQuantity ?? 0) <= 0}
-            className="add-button disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {Number(product.StockQuantity ?? 0) > 0 ? "Thêm vào giỏ hàng" : "Hết hàng"}
-          </button>
-        </div>
-      </div>
-    </article>
   );
 }

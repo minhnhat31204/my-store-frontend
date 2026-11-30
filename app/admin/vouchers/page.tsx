@@ -11,6 +11,9 @@ type FormState = {
   Name: string;
   DiscountPercentage: string;
   MaxDiscountAmount: string;
+  Quantity: string;
+  Condition: string;
+  MinOrderAmount: string;
   ExpiryDate: string;
   IsActive: boolean;
 };
@@ -20,6 +23,9 @@ const emptyForm: FormState = {
   Name: '',
   DiscountPercentage: '',
   MaxDiscountAmount: '',
+  Quantity: '',
+  Condition: '',
+  MinOrderAmount: '',
   ExpiryDate: '',
   IsActive: true,
 };
@@ -63,6 +69,7 @@ export default function AdminVouchersPage() {
     const now = new Date();
 
     for (const v of vouchers) {
+      const isOutOfStock = v.Quantity !== null && v.Quantity !== undefined && Number(v.Quantity) <= 0;
       if (v.IsActive === false) {
         paused++;
       } else if (v.ExpiryDate) {
@@ -74,7 +81,13 @@ export default function AdminVouchersPage() {
             continue;
           }
         }
-        active++;
+        if (isOutOfStock) {
+          expired++;
+        } else {
+          active++;
+        }
+      } else if (isOutOfStock) {
+        expired++;
       } else {
         active++;
       }
@@ -105,15 +118,16 @@ export default function AdminVouchersPage() {
           isExpired = exp < now;
         }
       }
+      const isOutOfStock = v.Quantity !== null && v.Quantity !== undefined && Number(v.Quantity) <= 0;
 
       if (statusFilter === 'active') {
-        return v.IsActive !== false && !isExpired;
+        return v.IsActive !== false && !isExpired && !isOutOfStock;
       }
       if (statusFilter === 'paused') {
         return v.IsActive === false;
       }
       if (statusFilter === 'expired') {
-        return isExpired;
+        return isExpired || isOutOfStock;
       }
 
       return true;
@@ -142,8 +156,10 @@ export default function AdminVouchersPage() {
         { header: 'Tên chương trình', key: 'Name', width: 26 },
         { header: 'Tỷ lệ giảm (%)', transform: (v) => Number(v.DiscountPercentage) + '%', width: 16 },
         { header: 'Giảm tối đa (₫)', transform: (v) => v.MaxDiscountAmount ? Number(v.MaxDiscountAmount) : 'Không giới hạn', width: 20 },
+        { header: 'Điều kiện áp dụng', transform: (v) => v.Condition || (v.MinOrderAmount ? `Đơn từ ${Number(v.MinOrderAmount).toLocaleString('vi-VN')} ₫` : 'Không có'), width: 25 },
+        { header: 'Số lượng phát hành', transform: (v) => v.Quantity != null ? (v.Quantity <= 0 ? 'Hết lượt (0)' : `${v.Quantity} lượt`) : 'Không giới hạn', width: 20 },
         { header: 'Ngày hết hạn', transform: (v) => v.ExpiryDate ? new Date(v.ExpiryDate).toLocaleDateString('vi-VN') : 'Vô thời hạn', width: 18 },
-        { header: 'Trạng thái', transform: (v) => v.IsActive === false ? 'Tạm ngưng' : 'Hoạt động', width: 16 },
+        { header: 'Trạng thái', transform: (v) => v.IsActive === false ? 'Tạm ngưng' : (v.Quantity != null && v.Quantity <= 0 ? 'Hết lượt' : 'Hoạt động'), width: 16 },
       ],
     });
   };
@@ -155,6 +171,9 @@ export default function AdminVouchersPage() {
       Name: voucher.Name,
       DiscountPercentage: String(voucher.DiscountPercentage ?? ''),
       MaxDiscountAmount: voucher.MaxDiscountAmount ? String(voucher.MaxDiscountAmount) : '',
+      Quantity: voucher.Quantity != null ? String(voucher.Quantity) : '',
+      Condition: voucher.Condition ? String(voucher.Condition) : '',
+      MinOrderAmount: voucher.MinOrderAmount != null ? String(voucher.MinOrderAmount) : '',
       ExpiryDate: voucher.ExpiryDate ? String(voucher.ExpiryDate).split('T')[0] : '',
       IsActive: voucher.IsActive !== false,
     });
@@ -184,20 +203,33 @@ export default function AdminVouchersPage() {
     const Name = form.Name.trim();
     const DiscountPercentage = Number(form.DiscountPercentage);
     const MaxDiscountAmount = form.MaxDiscountAmount ? Number(form.MaxDiscountAmount) : undefined;
+    const Quantity = form.Quantity !== '' && form.Quantity !== null && form.Quantity !== undefined
+      ? parseInt(form.Quantity, 10)
+      : null;
+    const Condition = form.Condition.trim() || undefined;
+    const MinOrderAmount = form.MinOrderAmount ? Number(form.MinOrderAmount) : undefined;
     const ExpiryDate = form.ExpiryDate || undefined;
     if (!Code) { setFormError('Vui lòng nhập mã voucher.'); return; }
     if (!DiscountPercentage || DiscountPercentage <= 0 || DiscountPercentage > 100) {
       setFormError('Tỷ lệ giảm phải từ 1 đến 100%.');
       return;
     }
+    if (Quantity !== null && (Number.isNaN(Quantity) || Quantity < 0)) {
+      setFormError('Số lượng voucher không hợp lệ (phải >= 0 hoặc để trống nếu không giới hạn).');
+      return;
+    }
+    if (MinOrderAmount !== undefined && (Number.isNaN(MinOrderAmount) || MinOrderAmount < 0)) {
+      setFormError('Số tiền đơn hàng tối thiểu không hợp lệ.');
+      return;
+    }
     setSaving(true);
     setFormError('');
     try {
       if (editingId) {
-        await api.updateVoucher(editingId, { Code, Name, DiscountPercentage, MaxDiscountAmount, ExpiryDate, IsActive: form.IsActive });
+        await api.updateVoucher(editingId, { Code, Name, DiscountPercentage, MaxDiscountAmount, Quantity, Condition, MinOrderAmount, ExpiryDate, IsActive: form.IsActive });
         setSuccessMsg('Đã cập nhật voucher "' + Code + '".');
       } else {
-        await api.createVoucher({ Code, Name, DiscountPercentage, MaxDiscountAmount, ExpiryDate, IsActive: form.IsActive });
+        await api.createVoucher({ Code, Name, DiscountPercentage, MaxDiscountAmount, Quantity, Condition, MinOrderAmount, ExpiryDate, IsActive: form.IsActive });
         setSuccessMsg('Đã tạo voucher "' + Code + '".');
       }
       void reload(true);
@@ -251,8 +283,15 @@ export default function AdminVouchersPage() {
             <span>Xuất Excel</span>
           </button>
           <button
-            onClick={() => void reload(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-950 hover:bg-slate-800 border border-slate-700/80 rounded-2xl text-xs font-bold text-slate-300 transition active:scale-95"
+            onClick={() => {
+              setSearchTerm('');
+              setStatusFilter('all');
+              setPage(1);
+              setError('');
+              setSuccessMsg('');
+              void reload(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-950 hover:bg-slate-800 border border-slate-700/80 rounded-2xl text-xs font-bold text-slate-300 transition active:scale-95 cursor-pointer"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -379,8 +418,21 @@ export default function AdminVouchersPage() {
           <p>Đang tải danh sách mã giảm giá...</p>
         </div>
       ) : filteredVouchers.length === 0 ? (
-        <div className="p-16 text-center border border-dashed border-slate-800 rounded-3xl text-slate-400 bg-slate-900/30">
-          Không tìm thấy mã giảm giá nào phù hợp.
+        <div className="p-16 text-center border border-dashed border-slate-800 rounded-3xl text-slate-400 bg-slate-900/30 flex flex-col items-center justify-center gap-3">
+          <p>Không tìm thấy mã giảm giá nào phù hợp.</p>
+          {(searchTerm || statusFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setStatusFilter('all');
+                setPage(1);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/30 text-xs font-bold hover:bg-blue-600/30 transition cursor-pointer"
+            >
+              ✕ Xóa bộ lọc & tìm kiếm để hiển thị tất cả voucher
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-hidden rounded-3xl border border-slate-800/80 bg-slate-900/90 shadow-2xl">
@@ -392,6 +444,8 @@ export default function AdminVouchersPage() {
                   <th className="px-5 py-4">Mã Voucher</th>
                   <th className="px-5 py-4">Chương trình & Mức giảm</th>
                   <th className="px-5 py-4">Giảm tối đa</th>
+                  <th className="px-5 py-4">Số lượng</th>
+                  <th className="px-5 py-4">Điều kiện</th>
                   <th className="px-5 py-4">Hạn dùng</th>
                   <th className="px-5 py-4">Trạng thái</th>
                   <th className="px-5 py-4 text-right">Thao tác</th>
@@ -409,7 +463,8 @@ export default function AdminVouchersPage() {
                     }
                   }
 
-                  const isActive = v.IsActive !== false && !isExpired;
+                  const isOutOfStock = v.Quantity !== null && v.Quantity !== undefined && Number(v.Quantity) <= 0;
+                  const isActive = v.IsActive !== false && !isExpired && !isOutOfStock;
 
                   return (
                     <tr key={v.VoucherID} className="hover:bg-slate-800/40 transition">
@@ -448,6 +503,32 @@ export default function AdminVouchersPage() {
                         {v.MaxDiscountAmount ? formatMoney(Number(v.MaxDiscountAmount)) : 'Không giới hạn'}
                       </td>
 
+                      <td className="px-5 py-4 font-bold text-xs whitespace-nowrap">
+                        {v.Quantity != null ? (
+                          v.Quantity <= 0 ? (
+                            <span className="text-rose-400 font-extrabold">0 (Hết lượt)</span>
+                          ) : (
+                            <span className="text-cyan-400 font-bold">{v.Quantity} lượt</span>
+                          )
+                        ) : (
+                          <span className="text-slate-400 font-normal">Không giới hạn</span>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-4 text-xs whitespace-nowrap">
+                        {v.Condition ? (
+                          <span className="font-semibold text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
+                            {v.Condition}
+                          </span>
+                        ) : v.MinOrderAmount ? (
+                          <span className="font-semibold text-cyan-300 bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/20">
+                            Đơn ≥ {formatMoney(Number(v.MinOrderAmount))}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500 italic">Không có</span>
+                        )}
+                      </td>
+
                       <td className="px-5 py-4 text-xs whitespace-nowrap">
                         {v.ExpiryDate ? (
                           <span className={isExpired ? 'text-rose-400 font-bold' : 'text-slate-400'}>
@@ -462,6 +543,10 @@ export default function AdminVouchersPage() {
                         {isExpired ? (
                           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
                             Đã hết hạn
+                          </span>
+                        ) : isOutOfStock ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                            Hết lượt
                           </span>
                         ) : v.IsActive === false ? (
                           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
@@ -586,16 +671,30 @@ export default function AdminVouchersPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                   Giảm tối đa (VNĐ)
                 </label>
                 <input
                   type="number"
-                  placeholder="VD: 500000 (để trống nếu không giới hạn)"
+                  placeholder="Không giới hạn"
                   value={form.MaxDiscountAmount}
                   onChange={(e) => setForm({ ...form, MaxDiscountAmount: e.target.value })}
+                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-blue-500 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Số lượng phát hành
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Không giới hạn"
+                  value={form.Quantity}
+                  onChange={(e) => setForm({ ...form, Quantity: e.target.value })}
                   className="w-full rounded-2xl bg-slate-950 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-blue-500 transition"
                 />
               </div>
@@ -610,6 +709,41 @@ export default function AdminVouchersPage() {
                   onChange={(e) => setForm({ ...form, ExpiryDate: e.target.value })}
                   className="w-full rounded-2xl bg-slate-950 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-blue-500 cursor-pointer transition"
                 />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Điều kiện áp dụng (Tuỳ chọn)
+                </label>
+                <input
+                  type="text"
+                  placeholder="VD: Đơn từ 200.000₫ (để trống nếu không có)"
+                  value={form.Condition}
+                  onChange={(e) => setForm({ ...form, Condition: e.target.value })}
+                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-blue-500 transition"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Mô tả điều kiện áp dụng, cho phép để trống (null).
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Đơn hàng tối thiểu (VNĐ)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Không giới hạn (để trống)"
+                  value={form.MinOrderAmount}
+                  onChange={(e) => setForm({ ...form, MinOrderAmount: e.target.value })}
+                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-blue-500 transition"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Hệ thống tự động kiểm tra số tiền giỏ hàng (cho phép để trống).
+                </p>
               </div>
             </div>
 

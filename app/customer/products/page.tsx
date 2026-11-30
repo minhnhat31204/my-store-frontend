@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import FavoriteButton from "@/app/components/FavoriteButton";
 import ScrollReveal from "@/app/components/ScrollReveal";
 import CustomSelect from "@/app/components/CustomSelect";
+import ProductCard from "@/app/components/ProductCard";
 import { addToCart } from "@/lib/cart";
 import { animateFlyToCart } from "@/lib/cart-animation";
 
@@ -229,100 +230,17 @@ export default function ProductsPage() {
           </div>
         ) : (
           <div className="product-grid">
-            {filtered.map((product, idx) => {
-              const price = Number(product.DiscountPrice || product.Price);
-              const oldPrice = Number(product.Price);
-              const discountPercent =
-                oldPrice > price ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
-
-              return (
-                <ScrollReveal key={product.ProductID} index={idx}>
-                  <article
-                    onClick={(e) => {
-                      const target = (e.target as HTMLElement)?.closest("button, .favorite-btn, .add-button");
-                      if (target) return;
-                      try {
-                        sessionStorage.setItem(`product_origin_${product.ProductID}`, "products");
-                        sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/customer/products");
-                        sessionStorage.setItem("active_nav_origin", "products");
-                      } catch {}
-                      router.push(`/customer/products/${product.ProductID}`);
-                    }}
-                    className="product-card flex flex-col h-full cursor-pointer transition"
-                  >
-                    <div className="product-image">
-                      <Link
-                        href={`/customer/products/${product.ProductID}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          try {
-                            sessionStorage.setItem(`product_origin_${product.ProductID}`, "products");
-                            sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/customer/products");
-                            sessionStorage.setItem("active_nav_origin", "products");
-                          } catch {}
-                        }}
-                        aria-label={`Xem chi tiết ${product.ProductName}`}
-                      >
-                        <img
-                          src={getPrimaryProductImage(product.ImageUrl) || "/placeholder.png"}
-                          alt={product.ProductName}
-                        />
-                      </Link>
-                      <FavoriteButton product={product} />
-                    </div>
-                    <div className="product-info flex flex-col flex-grow">
-                      {discountPercent > 0 && <div className="discount-tag">TIẾT KIỆM {discountPercent}%</div>}
-                      <h3>
-                        <Link
-                          href={`/customer/products/${product.ProductID}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            try {
-                              sessionStorage.setItem(`product_origin_${product.ProductID}`, "products");
-                              sessionStorage.setItem(`product_return_url_${product.ProductID}`, "/customer/products");
-                              sessionStorage.setItem("active_nav_origin", "products");
-                            } catch {}
-                          }}
-                          className="hover:text-blue-700"
-                        >
-                          {product.ProductName}
-                        </Link>
-                      </h3>
-
-                      <div className="mt-auto pt-2">
-                        <div className="price-row">
-                          <strong>{price.toLocaleString("vi-VN")} ₫</strong>
-                          {oldPrice > price && <del>{oldPrice.toLocaleString("vi-VN")} ₫</del>}
-                        </div>
-                        <p
-                          className={`mb-2 text-xs font-semibold ${
-                            Number(product.StockQuantity ?? 0) > 0 ? "text-slate-500" : "text-red-600"
-                          }`}
-                        >
-                          {Number(product.StockQuantity ?? 0) > 0
-                            ? `Còn ${product.StockQuantity} sản phẩm`
-                            : "Tạm hết hàng"}
-                        </p>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            add(product, e);
-                          }}
-                          disabled={addingId === product.ProductID || Number(product.StockQuantity ?? 0) <= 0}
-                          className="add-button disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {addingId === product.ProductID
-                            ? "Đang thêm..."
-                            : Number(product.StockQuantity ?? 0) <= 0
-                            ? "Hết hàng"
-                            : "Thêm vào giỏ hàng"}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                </ScrollReveal>
-              );
-            })}
+            {filtered.map((product, idx) => (
+              <ScrollReveal key={product.ProductID} index={idx}>
+                <ProductCard
+                  product={product}
+                  origin="products"
+                  returnUrl="/customer/products"
+                  onAdd={(p, e) => add(p, e)}
+                  isAdding={addingId === product.ProductID}
+                />
+              </ScrollReveal>
+            ))}
           </div>
         )}
       </div>
